@@ -20,6 +20,7 @@ import { OrganizationHistoryModule } from "./features/organization-history/organ
 import { PositionAssignmentModule } from "./features/position-assignment/position-assignment.module";
 import { ProfessionHistoryModule } from "./features/profession-history/profession-history.module";
 import { UserModule } from "./features/user/user.module";
+import { WorkAssignmentModule } from "./features/work-assignment/work-assignment.module";
 import { WorkUnitModule } from "./features/work-unit/work-unit.module";
 
 @Module({
@@ -46,6 +47,7 @@ import { WorkUnitModule } from "./features/work-unit/work-unit.module";
     AchievementHistoryModule,
     PositionAssignmentModule,
     OrganizationHistoryModule,
+    WorkAssignmentModule,
   ],
   controllers: [AppController],
   providers: [AppService, NotificationListener],
