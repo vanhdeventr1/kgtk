@@ -1,0 +1,286 @@
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from "@nestjs/common";
+import { EventEmitter2 } from "@nestjs/event-emitter";
+import { InjectModel } from "@nestjs/sequelize";
+import { Transaction } from "sequelize";
+import { Sequelize } from "sequelize-typescript";
+import { QueryBuilderHelper } from "src/cores/helpers/query-builder.helper";
+import { ResponseHelper } from "src/cores/helpers/response.helper";
+import { S3Helper } from "src/cores/helpers/s3.helper";
+import { User } from "../user/entities/user.entity";
+import UserRoleEnum from "../user/enums/user-role.enum";
+import { CreateOrganizationHistoryDto } from "./dto/create-organization-history.dto";
+import { UpdateOrganizationHistoryDto } from "./dto/update-organization-history.dto";
+import { OrganizationHistory } from "./entities/organization-history.entity";
+
+@Injectable()
+export class OrganizationHistoryService {
+  constructor(
+    private readonly response: ResponseHelper,
+    private readonly sequelize: Sequelize,
+    private readonly eventEmitter: EventEmitter2,
+    @InjectModel(OrganizationHistory)
+    private readonly organizationHistoryModel: typeof OrganizationHistory,
+    @InjectModel(User)
+    private readonly userModel: typeof User,
+  ) {}
+
+  // 404 (not 403) so we don't reveal which ids exist
+  private assertOwner(organizationHistory: OrganizationHistory, user: User) {
+    if (String(organizationHistory.user_id) !== String(user.id)) {
+      throw new NotFoundException("Organization history not found");
+    }
+  }
+
+  private async safeRollback(transaction: Transaction) {
+    if (!(transaction as any).finished) {
+      await transaction.rollback();
+    }
+  }
+
+  private async notifyAdmins(
+    organizationHistory: OrganizationHistory,
+    user: User,
+    title: string,
+    action: string,
+  ) {
+    try {
+      const admins = await this.userModel.findAll({
+        where: { role: UserRoleEnum.ADMIN },
+        attributes: ["id"],
+      });
+
+      await Promise.all(
+        admins.map((admin) =>
+          this.eventEmitter.emitAsync("notification", ["system"], {
+            type: "ORGANIZATION_HISTORY",
+            data: { id: organizationHistory.id },
+            notified_user_id: admin.id,
+            message: `${user.name || "Seorang karyawan"} telah ${action} riwayat organisasi ${organizationHistory.organization_name}.`,
+            title,
+          }),
+        ),
+      );
+    } catch (error) {
+      console.error(
+        "[OrganizationHistory.notifyAdmins] Failed to notify admins",
+        error,
+      );
+    }
+  }
+
+  async uploadOrganizationDocument(
+    organizationHistory: OrganizationHistory,
+    user: User,
+    file: Express.Multer.File,
+  ) {
+    this.assertOwner(organizationHistory, user);
+
+    if (!file) {
+      return this.response.fail("Organization document file is required", 400);
+    }
+
+    const s3Helper = new S3Helper();
+    let uploadedFilePath: string | undefined;
+    const previousFilePath = organizationHistory.file_path;
+
+    try {
+      const uploadResult = await s3Helper.uploadFile(
+        file,
+        "organization-history",
+        "public-read",
+      );
+      const fileUrl = new URL(uploadResult.Location);
+      uploadedFilePath = fileUrl.pathname.substring(1);
+
+      const transaction = await this.sequelize.transaction();
+      try {
+        await organizationHistory.update(
+          { url: fileUrl.href, file_path: uploadedFilePath },
+          { transaction },
+        );
+        await transaction.commit();
+      } catch (error) {
+        await this.safeRollback(transaction);
+        throw error;
+      }
+
+      if (previousFilePath && previousFilePath !== uploadedFilePath) {
+        try {
+          await s3Helper.deleteFile(previousFilePath);
+        } catch (error) {
+          console.error(
+            "[OrganizationHistory.upload] Failed to delete previous document",
+            error,
+          );
+        }
+      }
+
+      await this.notifyAdmins(
+        organizationHistory,
+        user,
+        "Organization History Document Updated",
+        "memperbarui dokumen riwayat organisasi",
+      );
+
+      return this.response.success(
+        { url: fileUrl.href, file_path: uploadedFilePath },
+        200,
+        "Successfully upload organization document",
+      );
+    } catch (error) {
+      if (uploadedFilePath) {
+        try {
+          await s3Helper.deleteFile(uploadedFilePath);
+        } catch (cleanupError) {
+          console.error(
+            "[OrganizationHistory.upload] Failed to clean up uploaded document",
+            cleanupError,
+          );
+        }
+      }
+      console.error("[OrganizationHistory.uploadOrganizationDocument]", error);
+      return this.response.fail(error, 400);
+    }
+  }
+
+  async create(
+    createOrganizationHistoryDto: CreateOrganizationHistoryDto,
+    user: User,
+  ) {
+    const transaction = await this.sequelize.transaction();
+
+    try {
+      const organizationHistory = await this.organizationHistoryModel.create(
+        { ...createOrganizationHistoryDto, user_id: user.id },
+        { transaction },
+      );
+
+      await transaction.commit();
+
+      await this.notifyAdmins(
+        organizationHistory,
+        user,
+        "New Organization History Added",
+        "menambahkan",
+      );
+
+      return this.response.success(
+        organizationHistory,
+        201,
+        "Successfully create organization history",
+      );
+    } catch (error) {
+      console.error("[OrganizationHistory.create]", error);
+      await this.safeRollback(transaction);
+      return this.response.fail(error, 400);
+    }
+  }
+
+  async findAll(query: any, user: User) {
+    try {
+      const queryBuilder = new QueryBuilderHelper(
+        this.organizationHistoryModel,
+        query,
+      );
+
+      if (user.role !== UserRoleEnum.ADMIN) {
+        queryBuilder.where({ user_id: user.id });
+      }
+
+      const { count, data } = await queryBuilder.getResult();
+
+      return this.response.success(
+        { count, organization_histories: data },
+        200,
+        "Successfully get organization histories",
+      );
+    } catch (error) {
+      console.error("[OrganizationHistory.findAll]", error);
+      return this.response.fail(error, 400);
+    }
+  }
+
+  async findOne(organizationHistory: OrganizationHistory, user: User) {
+    if (user.role !== UserRoleEnum.ADMIN) {
+      this.assertOwner(organizationHistory, user);
+    }
+
+    return this.response.success(
+      organizationHistory,
+      200,
+      "Successfully get organization history",
+    );
+  }
+
+  async update(
+    organizationHistory: OrganizationHistory,
+    updateOrganizationHistoryDto: UpdateOrganizationHistoryDto,
+    user: User,
+  ) {
+    this.assertOwner(organizationHistory, user);
+
+    // Compare against the saved dates when only one of them is sent.
+    // Outside try/catch so the message reaches the client.
+    const start = new Date(
+      updateOrganizationHistoryDto.start_date ?? organizationHistory.start_date,
+    );
+    const end = new Date(
+      updateOrganizationHistoryDto.end_date ?? organizationHistory.end_date,
+    );
+
+    if (end < start) {
+      throw new BadRequestException("end_date must not be before start_date");
+    }
+
+    const transaction = await this.sequelize.transaction();
+
+    try {
+      await organizationHistory.update(updateOrganizationHistoryDto, {
+        transaction,
+      });
+      await transaction.commit();
+
+      await this.notifyAdmins(
+        organizationHistory,
+        user,
+        "Organization History Updated",
+        "memperbarui",
+      );
+
+      return this.response.success(
+        organizationHistory,
+        200,
+        "Successfully update organization history",
+      );
+    } catch (error) {
+      console.error("[OrganizationHistory.update]", error);
+      await this.safeRollback(transaction);
+      return this.response.fail(error, 400);
+    }
+  }
+
+  async remove(organizationHistory: OrganizationHistory, user: User) {
+    this.assertOwner(organizationHistory, user);
+
+    const transaction = await this.sequelize.transaction();
+
+    try {
+      await organizationHistory.destroy({ transaction }); // soft delete
+      await transaction.commit();
+
+      return this.response.success(
+        {},
+        200,
+        "Successfully delete organization history",
+      );
+    } catch (error) {
+      console.error("[OrganizationHistory.remove]", error);
+      await this.safeRollback(transaction);
+      return this.response.fail(error, 400);
+    }
+  }
+}
