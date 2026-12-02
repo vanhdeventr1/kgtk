@@ -10,6 +10,7 @@ import { OrganizationHistoryModule } from "src/features/organization-history/org
 import { PositionAssignmentModule } from "src/features/position-assignment/position-assignment.module";
 import { ProfessionHistoryModule } from "src/features/profession-history/profession-history.module";
 import { UserModule } from "src/features/user/user.module";
+import { WorkAssignmentModule } from "src/features/work-assignment/work-assignment.module";
 import { WorkUnitModule } from "src/features/work-unit/work-unit.module";
 
 export default RouterModule.register([
@@ -28,6 +29,7 @@ export default RouterModule.register([
       { path: "achievement-histories", module: AchievementHistoryModule },
       { path: "position-assignments", module: PositionAssignmentModule },
       { path: "organization-histories", module: OrganizationHistoryModule },
+      { path: "work-assignments", module: WorkAssignmentModule },
     ],
   },
 ]);
