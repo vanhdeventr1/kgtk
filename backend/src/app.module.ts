@@ -9,12 +9,14 @@ import routerConfig from "./cores/configs/router.config";
 import { sequelizeConfigAsync } from "./cores/configs/sequelize.config";
 import { NotificationListener } from "./cores/event-emitter/notification.listener";
 import { ResponseModule } from "./cores/modules/response/response.module";
+import { AchievementHistoryModule } from "./features/achievement-history/achievement-history.module";
 import { AuthModule } from "./features/auth/auth.module";
 import { CertificateHistoryModule } from "./features/certificate-history/certificate-history.module";
 import { EducationHistoryModule } from "./features/education-history/education-history.module";
 import { EmployeeHistoryModule } from "./features/employee-history/employee-history.module";
 import { FamilyHistoryModule } from "./features/family-history/family-history.module";
 import { NotificationModule } from "./features/notification/public/notification.module";
+import { ProfessionHistoryModule } from "./features/profession-history/profession-history.module";
 import { UserModule } from "./features/user/user.module";
 import { WorkUnitModule } from "./features/work-unit/work-unit.module";
 
@@ -38,6 +40,8 @@ import { WorkUnitModule } from "./features/work-unit/work-unit.module";
     FamilyHistoryModule,
     CertificateHistoryModule,
     EducationHistoryModule,
+    ProfessionHistoryModule,
+    AchievementHistoryModule,
   ],
   controllers: [AppController],
   providers: [AppService, NotificationListener],
