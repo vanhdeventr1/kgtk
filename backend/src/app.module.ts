@@ -17,6 +17,7 @@ import { EmployeeHistoryModule } from "./features/employee-history/employee-hist
 import { FamilyHistoryModule } from "./features/family-history/family-history.module";
 import { NotificationModule } from "./features/notification/public/notification.module";
 import { ProfessionHistoryModule } from "./features/profession-history/profession-history.module";
+import { PositionAssignmentModule } from "./features/position-assignment/position-assignment.module";
 import { UserModule } from "./features/user/user.module";
 import { WorkUnitModule } from "./features/work-unit/work-unit.module";
 
@@ -42,6 +43,7 @@ import { WorkUnitModule } from "./features/work-unit/work-unit.module";
     EducationHistoryModule,
     ProfessionHistoryModule,
     AchievementHistoryModule,
+    PositionAssignmentModule,
   ],
   controllers: [AppController],
   providers: [AppService, NotificationListener],

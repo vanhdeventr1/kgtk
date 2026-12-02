@@ -6,6 +6,7 @@ import { EducationHistoryModule } from "src/features/education-history/education
 import { EmployeeHistoryModule } from "src/features/employee-history/employee-history.module";
 import { FamilyHistoryModule } from "src/features/family-history/family-history.module";
 import { NotificationModule } from "src/features/notification/public/notification.module";
+import { PositionAssignmentModule } from "src/features/position-assignment/position-assignment.module";
 import { ProfessionHistoryModule } from "src/features/profession-history/profession-history.module";
 import { UserModule } from "src/features/user/user.module";
 import { WorkUnitModule } from "src/features/work-unit/work-unit.module";
@@ -24,6 +25,7 @@ export default RouterModule.register([
       { path: "education-histories", module: EducationHistoryModule },
       { path: "profession-histories", module: ProfessionHistoryModule },
       { path: "achievement-histories", module: AchievementHistoryModule },
+      { path: "position-assignments", module: PositionAssignmentModule },
     ],
   },
 ]);
