@@ -16,8 +16,9 @@ import { EducationHistoryModule } from "./features/education-history/education-h
 import { EmployeeHistoryModule } from "./features/employee-history/employee-history.module";
 import { FamilyHistoryModule } from "./features/family-history/family-history.module";
 import { NotificationModule } from "./features/notification/public/notification.module";
-import { ProfessionHistoryModule } from "./features/profession-history/profession-history.module";
+import { OrganizationHistoryModule } from "./features/organization-history/organization-history.module";
 import { PositionAssignmentModule } from "./features/position-assignment/position-assignment.module";
+import { ProfessionHistoryModule } from "./features/profession-history/profession-history.module";
 import { UserModule } from "./features/user/user.module";
 import { WorkUnitModule } from "./features/work-unit/work-unit.module";
 
@@ -44,6 +45,7 @@ import { WorkUnitModule } from "./features/work-unit/work-unit.module";
     ProfessionHistoryModule,
     AchievementHistoryModule,
     PositionAssignmentModule,
+    OrganizationHistoryModule,
   ],
   controllers: [AppController],
   providers: [AppService, NotificationListener],
