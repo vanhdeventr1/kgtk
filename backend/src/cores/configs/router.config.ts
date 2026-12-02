@@ -1,0 +1,25 @@
+import { RouterModule } from "@nestjs/core";
+import { AuthModule } from "src/features/auth/auth.module";
+import { CertificateHistoryModule } from "src/features/certificate-history/certificate-history.module";
+import { EducationHistoryModule } from "src/features/education-history/education-history.module";
+import { EmployeeHistoryModule } from "src/features/employee-history/employee-history.module";
+import { FamilyHistoryModule } from "src/features/family-history/family-history.module";
+import { NotificationModule } from "src/features/notification/public/notification.module";
+import { UserModule } from "src/features/user/user.module";
+import { WorkUnitModule } from "src/features/work-unit/work-unit.module";
+
+export default RouterModule.register([
+  {
+    path: "/api/v1",
+    children: [
+      { path: "auth", module: AuthModule },
+      { path: "users", module: UserModule },
+      { path: "employee-histories", module: EmployeeHistoryModule },
+      { path: "work-units", module: WorkUnitModule },
+      { path: "notifications", module: NotificationModule },
+      { path: "family-histories", module: FamilyHistoryModule },
+      { path: "certificate-histories", module: CertificateHistoryModule },
+      { path: "education-histories", module: EducationHistoryModule },
+    ],
+  },
+]);
