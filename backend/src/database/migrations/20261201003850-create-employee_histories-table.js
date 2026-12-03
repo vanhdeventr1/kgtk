@@ -52,6 +52,10 @@ module.exports = {
         type: Sequelize.TINYINT,
         allowNull: true,
       },
+      rank_type: {
+        type: Sequelize.TINYINT,
+        allowNull: false,
+      },
       city: {
         type: Sequelize.STRING,
         allowNull: true,
