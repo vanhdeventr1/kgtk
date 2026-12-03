@@ -31,7 +31,7 @@ export class NotificationListener {
 
     await Notification.create({
       type: data.type,
-      data: JSON.stringify({ id: data.data.id }),
+      data: JSON.stringify(data.data),
       message: data.message || "",
       notified_user_id: data.notified_user_id,
     });
