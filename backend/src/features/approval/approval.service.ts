@@ -1,0 +1,213 @@
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from "@nestjs/common";
+import { EventEmitter2 } from "@nestjs/event-emitter";
+import { InjectModel } from "@nestjs/sequelize";
+import { Transaction } from "sequelize";
+import { Sequelize } from "sequelize-typescript";
+import { ResponseHelper } from "src/cores/helpers/response.helper";
+import { User } from "src/features/user/entities/user.entity";
+import UserRoleEnum from "src/features/user/enums/user-role.enum";
+import { ApprovalRequest } from "./entities/approval-request.entity";
+import { ApprovalStatus } from "./enums/approval-status.enum";
+
+@Injectable()
+export class ApprovalService {
+  constructor(
+    @InjectModel(ApprovalRequest)
+    private readonly approvalModel: typeof ApprovalRequest,
+    @InjectModel(User)
+    private readonly userModel: typeof User,
+    private readonly sequelize: Sequelize,
+    private readonly eventEmitter: EventEmitter2,
+    private readonly response: ResponseHelper,
+  ) {}
+
+  private assertAdmin(user: User) {
+    if (user?.role !== UserRoleEnum.ADMIN) {
+      throw new ForbiddenException("Only admins can review approval requests");
+    }
+  }
+
+  private getEntityLabel(entityType: string) {
+    const labels: Record<string, string> = {
+      EMPLOYEE_HISTORY: "riwayat kepegawaian",
+      FAMILY_HISTORY: "riwayat keluarga",
+      CERTIFICATE_HISTORY: "sertifikat",
+      EDUCATION_HISTORY: "riwayat pendidikan",
+      PROFESSION_HISTORY: "riwayat profesi",
+      ACHIEVEMENT_HISTORY: "riwayat prestasi",
+      ORGANIZATION_HISTORY: "riwayat organisasi",
+      POSITION_ASSIGNMENT: "penugasan posisi",
+      WORK_ASSIGNMENT: "penugasan kerja",
+    };
+
+    return labels[entityType] ?? "data baru";
+  }
+
+  async submit(
+    entityType: string,
+    entityId: number,
+    user: User,
+    recordSnapshot: Record<string, unknown>,
+    transaction: Transaction,
+  ) {
+    const isAdmin = user.role === UserRoleEnum.ADMIN;
+    return this.approvalModel.create(
+      {
+        entity_type: entityType,
+        entity_id: entityId,
+        submitted_by: user.id,
+        status: isAdmin ? ApprovalStatus.APPROVED : ApprovalStatus.PENDING,
+        record_snapshot: recordSnapshot,
+        reviewed_by: isAdmin ? user.id : null,
+        reviewed_at: isAdmin ? new Date() : null,
+      },
+      { transaction },
+    );
+  }
+
+  getSubmissionResponseData(record: any, request: ApprovalRequest) {
+    const recordData = record?.get ? record.get({ plain: true }) : record;
+    return {
+      ...recordData,
+      approval_id: request.id,
+      approval_status: request.status,
+      approval_message:
+        request.status === ApprovalStatus.PENDING
+          ? "Menunggu persetujuan admin"
+          : "Disetujui",
+    };
+  }
+
+  getSubmissionResponseMessage(request: ApprovalRequest) {
+    return request.status === ApprovalStatus.PENDING
+      ? "Data berhasil dikirim dan menunggu persetujuan admin"
+      : "Data berhasil disimpan";
+  }
+
+  async notifyAdmins(request: ApprovalRequest, recordName: string) {
+    if (request.status !== ApprovalStatus.PENDING) return;
+    const entityLabel = this.getEntityLabel(request.entity_type) || recordName;
+
+    try {
+      const admins = await this.userModel.findAll({
+        where: { role: UserRoleEnum.ADMIN },
+        attributes: ["id"],
+      });
+
+      await Promise.all(
+        admins.map((admin) =>
+          this.eventEmitter.emitAsync("notification", ["system"], {
+            type: "APPROVAL_REQUEST",
+            data: {
+              id: request.id,
+              entity_type: request.entity_type,
+              entity_id: request.entity_id,
+            },
+            notified_user_id: admin.id,
+            message: `Pengajuan ${entityLabel} baru menunggu persetujuan admin.`,
+            title: "Pengajuan baru menunggu persetujuan",
+          }),
+        ),
+      );
+    } catch (error) {
+      console.error("[ApprovalService.notifyAdmins]", error);
+    }
+  }
+
+  async findPending(user: User) {
+    this.assertAdmin(user);
+
+    const requests = await this.approvalModel.findAll({
+      where: { status: ApprovalStatus.PENDING },
+      order: [["created_at", "ASC"]],
+    });
+
+    return this.response.success(requests, 200, "Pending approval requests");
+  }
+
+  async findMine(user: User) {
+    const requests = await this.approvalModel.findAll({
+      where: { submitted_by: user.id },
+      order: [["created_at", "DESC"]],
+    });
+
+    return this.response.success(requests, 200, "Your approval requests");
+  }
+
+  async approve(id: number, user: User, note?: string) {
+    return this.review(id, user, ApprovalStatus.APPROVED, note);
+  }
+
+  async reject(id: number, user: User, note?: string) {
+    if (!note?.trim()) {
+      throw new BadRequestException("A note is required when rejecting data");
+    }
+    return this.review(id, user, ApprovalStatus.REJECTED, note);
+  }
+
+  private async review(
+    id: number,
+    user: User,
+    status: ApprovalStatus,
+    note?: string,
+  ) {
+    this.assertAdmin(user);
+
+    const transaction = await this.sequelize.transaction();
+    let request: ApprovalRequest;
+    try {
+      request = await this.approvalModel.findByPk(id, { transaction });
+      if (!request) throw new NotFoundException("Approval request not found");
+      if (request.status !== ApprovalStatus.PENDING) {
+        throw new BadRequestException("Approval request has already been reviewed");
+      }
+
+      await request.update(
+        {
+          status,
+          note: note?.trim() || null,
+          reviewed_by: user.id,
+          reviewed_at: new Date(),
+        },
+        { transaction },
+      );
+      await transaction.commit();
+    } catch (error) {
+      if (!(transaction as any).finished) await transaction.rollback();
+      throw error;
+    }
+
+    await this.notifySubmitter(request);
+    return this.response.success(request, 200, `Request ${status.toLowerCase()}`);
+  }
+
+  private async notifySubmitter(request: ApprovalRequest) {
+    const approved = request.status === ApprovalStatus.APPROVED;
+    const decision = approved ? "disetujui" : "ditolak";
+    const entityLabel = this.getEntityLabel(request.entity_type);
+    const noteText = request.note ? ` Catatan admin: ${request.note}` : "";
+
+    try {
+      await this.eventEmitter.emitAsync("notification", ["system"], {
+        type: "APPROVAL_DECISION",
+        data: {
+          id: request.id,
+          entity_type: request.entity_type,
+          entity_id: request.entity_id,
+          status: request.status,
+          note: request.note,
+        },
+        notified_user_id: request.submitted_by,
+        message: `Pengajuan ${entityLabel} Anda telah ${decision}.${noteText}`,
+        title: `Pengajuan ${decision}`,
+      });
+    } catch (error) {
+      console.error("[ApprovalService.notifySubmitter]", error);
+    }
+  }
+}
