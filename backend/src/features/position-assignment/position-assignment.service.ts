@@ -6,6 +6,7 @@ import { Sequelize } from "sequelize-typescript";
 import { QueryBuilderHelper } from "src/cores/helpers/query-builder.helper";
 import { ResponseHelper } from "src/cores/helpers/response.helper";
 import { S3Helper } from "src/cores/helpers/s3.helper";
+import { ApprovalService } from "../approval/approval.service";
 import { User } from "../user/entities/user.entity";
 import UserRoleEnum from "../user/enums/user-role.enum";
 import { CreatePositionAssignmentDto } from "./dto/create-position-assignment.dto";
@@ -18,6 +19,7 @@ export class PositionAssignmentService {
     private readonly response: ResponseHelper,
     private readonly sequelize: Sequelize,
     private readonly eventEmitter: EventEmitter2,
+    private readonly approvalService: ApprovalService,
     @InjectModel(PositionAssignment)
     private readonly positionAssignmentModel: typeof PositionAssignment,
     @InjectModel(User)
@@ -164,19 +166,24 @@ export class PositionAssignmentService {
         { transaction },
       );
 
-      await transaction.commit();
-
-      await this.notifyAdmins(
-        positionAssignment,
+      const approvalRequest = await this.approvalService.submit(
+        "POSITION_ASSIGNMENT",
+        positionAssignment.id,
         user,
-        "New Position Assignment Added",
-        "menambahkan",
+        positionAssignment.get({ plain: true }) as Record<string, unknown>,
+        transaction,
       );
 
+      await transaction.commit();
+      await this.approvalService.notifyAdmins(approvalRequest, "position assignment");
+
       return this.response.success(
-        positionAssignment,
+        this.approvalService.getSubmissionResponseData(
+          positionAssignment,
+          approvalRequest,
+        ),
         201,
-        "Successfully create position assignment",
+        this.approvalService.getSubmissionResponseMessage(approvalRequest),
       );
     } catch (error) {
       console.error("[PositionAssignment.create]", error);

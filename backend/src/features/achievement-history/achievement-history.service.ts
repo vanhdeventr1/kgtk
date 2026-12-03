@@ -6,6 +6,7 @@ import { Sequelize } from "sequelize-typescript";
 import { QueryBuilderHelper } from "src/cores/helpers/query-builder.helper";
 import { ResponseHelper } from "src/cores/helpers/response.helper";
 import { S3Helper } from "src/cores/helpers/s3.helper";
+import { ApprovalService } from "../approval/approval.service";
 import { User } from "../user/entities/user.entity";
 import UserRoleEnum from "../user/enums/user-role.enum";
 import { CreateAchievementHistoryDto } from "./dto/create-achievement-history.dto";
@@ -18,6 +19,7 @@ export class AchievementHistoryService {
     private readonly response: ResponseHelper,
     private readonly sequelize: Sequelize,
     private readonly eventEmitter: EventEmitter2,
+    private readonly approvalService: ApprovalService,
     @InjectModel(AchievementHistory)
     private readonly achievementHistoryModel: typeof AchievementHistory,
     @InjectModel(User)
@@ -108,19 +110,24 @@ export class AchievementHistoryService {
         { transaction },
       );
 
-      await transaction.commit();
-
-      await this.notifyAdmins(
-        achievementHistory,
+      const approvalRequest = await this.approvalService.submit(
+        "ACHIEVEMENT_HISTORY",
+        achievementHistory.id,
         user,
-        "New Achievement History Added",
-        "menambahkan",
+        achievementHistory.get({ plain: true }) as Record<string, unknown>,
+        transaction,
       );
 
+      await transaction.commit();
+      await this.approvalService.notifyAdmins(approvalRequest, "achievement history");
+
       return this.response.success(
-        achievementHistory,
+        this.approvalService.getSubmissionResponseData(
+          achievementHistory,
+          approvalRequest,
+        ),
         201,
-        "Successfully create achievement history",
+        this.approvalService.getSubmissionResponseMessage(approvalRequest),
       );
     } catch (error) {
       console.error("[AchievementHistory.create]", error);

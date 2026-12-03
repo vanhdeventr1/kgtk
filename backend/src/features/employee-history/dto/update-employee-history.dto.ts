@@ -8,6 +8,7 @@ export class UpdateEmployeeHistoryDto {
   birth_place?: string;
   religion?: string;
   martial_status?: number;
+  rank_type?: number;
   city?: string;
   province?: string;
   subdistrict?: string;

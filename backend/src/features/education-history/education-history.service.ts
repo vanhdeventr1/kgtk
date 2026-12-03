@@ -6,6 +6,7 @@ import { Sequelize } from "sequelize-typescript";
 import { QueryBuilderHelper } from "src/cores/helpers/query-builder.helper";
 import { ResponseHelper } from "src/cores/helpers/response.helper";
 import { S3Helper } from "src/cores/helpers/s3.helper";
+import { ApprovalService } from "../approval/approval.service";
 import { User } from "../user/entities/user.entity";
 import UserRoleEnum from "../user/enums/user-role.enum";
 import { CreateEducationHistoryDto } from "./dto/create-education-history.dto";
@@ -18,6 +19,7 @@ export class EducationHistoryService {
     private readonly response: ResponseHelper,
     private readonly sequelize: Sequelize,
     private readonly eventEmitter: EventEmitter2,
+    private readonly approvalService: ApprovalService,
     @InjectModel(EducationHistory)
     private readonly educationHistoryModel: typeof EducationHistory,
     @InjectModel(User)
@@ -108,19 +110,24 @@ export class EducationHistoryService {
         { transaction },
       );
 
-      await transaction.commit();
-
-      await this.notifyAdmins(
-        educationHistory,
+      const approvalRequest = await this.approvalService.submit(
+        "EDUCATION_HISTORY",
+        educationHistory.id,
         user,
-        "New Education History Added",
-        "menambahkan",
+        educationHistory.get({ plain: true }) as Record<string, unknown>,
+        transaction,
       );
 
+      await transaction.commit();
+      await this.approvalService.notifyAdmins(approvalRequest, "education history");
+
       return this.response.success(
-        educationHistory,
+        this.approvalService.getSubmissionResponseData(
+          educationHistory,
+          approvalRequest,
+        ),
         201,
-        "Successfully create education history",
+        this.approvalService.getSubmissionResponseMessage(approvalRequest),
       );
     } catch (error) {
       console.error("[EducationHistory.create]", error);

@@ -6,6 +6,7 @@
   "private": true,
   "license": "UNLICENSED",
   "scripts": {
+    "build": "tsc -p tsconfig.json",
     "start": "bun --watch ./src/main.ts",
     "start:dev": "bun --watch ./src/main.ts",
     "start:debug": "bun --debug-hot ./src/main.ts",

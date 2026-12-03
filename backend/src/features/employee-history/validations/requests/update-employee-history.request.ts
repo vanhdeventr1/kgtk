@@ -5,6 +5,7 @@ import { getEmploymentStatusEnums } from "../../enums/employment-status.enum";
 import { getEmploymentTypeEnums } from "../../enums/employment-type.enum";
 import { getGenderTypeEnums } from "../../enums/gender-type.enum";
 import { getMartialStatusEnums } from "../../enums/martial-status.enum";
+import { getRankTypeEnums } from "../../enums/rank-type.enum";
 
 const validEmploymentStatus = getEmploymentStatusEnums().map(
   (value) => +value.id,
@@ -12,6 +13,7 @@ const validEmploymentStatus = getEmploymentStatusEnums().map(
 const validEmploymentType = getEmploymentTypeEnums().map((value) => +value.id);
 const validGenderType = getGenderTypeEnums().map((value) => +value.id);
 const validMartialStatus = getMartialStatusEnums().map((value) => +value.id);
+const validRankType = getRankTypeEnums().map((value) => +value.id);
 
 export const updateEmployeeHistorySchema = Joi.object({
   work_unit_id: Joi.number()
@@ -53,6 +55,7 @@ export const updateEmployeeHistorySchema = Joi.object({
     .valid(...validMartialStatus)
     .optional()
     .allow(null, ""),
+  rank_type: Joi.number().valid(...validRankType).optional(),
   city: Joi.string().optional().allow(null, ""),
   province: Joi.string().optional().allow(null, ""),
   subdistrict: Joi.string().optional().allow(null, ""),

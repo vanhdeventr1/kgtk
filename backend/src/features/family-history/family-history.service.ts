@@ -5,6 +5,7 @@ import { Transaction } from "sequelize";
 import { Sequelize } from "sequelize-typescript";
 import { QueryBuilderHelper } from "src/cores/helpers/query-builder.helper";
 import { ResponseHelper } from "src/cores/helpers/response.helper";
+import { ApprovalService } from "../approval/approval.service";
 import { User } from "../user/entities/user.entity";
 import UserRoleEnum from "../user/enums/user-role.enum";
 import { CreateFamilyHistoryDto } from "./dto/create-family-history.dto";
@@ -17,6 +18,7 @@ export class FamilyHistoryService {
     private readonly response: ResponseHelper,
     private readonly sequelize: Sequelize,
     private readonly eventEmitter: EventEmitter2,
+    private readonly approvalService: ApprovalService,
     @InjectModel(FamilyHistory)
     private readonly familyHistoryModel: typeof FamilyHistory,
     @InjectModel(User)
@@ -73,19 +75,24 @@ export class FamilyHistoryService {
         { transaction },
       );
 
-      await transaction.commit();
-
-      await this.notifyAdmins(
-        familyHistory,
+      const approvalRequest = await this.approvalService.submit(
+        "FAMILY_HISTORY",
+        familyHistory.id,
         user,
-        "New Family History Added",
-        "menambahkan",
+        familyHistory.get({ plain: true }) as Record<string, unknown>,
+        transaction,
       );
 
+      await transaction.commit();
+      await this.approvalService.notifyAdmins(approvalRequest, "family history");
+
       return this.response.success(
-        familyHistory,
+        this.approvalService.getSubmissionResponseData(
+          familyHistory,
+          approvalRequest,
+        ),
         201,
-        "Successfully create family history",
+        this.approvalService.getSubmissionResponseMessage(approvalRequest),
       );
     } catch (error) {
       console.error("[FamilyHistory.create]", error);

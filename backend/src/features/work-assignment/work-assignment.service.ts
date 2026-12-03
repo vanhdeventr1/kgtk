@@ -6,6 +6,7 @@ import { Sequelize } from "sequelize-typescript";
 import { QueryBuilderHelper } from "src/cores/helpers/query-builder.helper";
 import { ResponseHelper } from "src/cores/helpers/response.helper";
 import { S3Helper } from "src/cores/helpers/s3.helper";
+import { ApprovalService } from "../approval/approval.service";
 import { User } from "../user/entities/user.entity";
 import UserRoleEnum from "../user/enums/user-role.enum";
 import { CreateWorkAssignmentDto } from "./dto/create-work-assignment.dto";
@@ -18,6 +19,7 @@ export class WorkAssignmentService {
     private readonly response: ResponseHelper,
     private readonly sequelize: Sequelize,
     private readonly eventEmitter: EventEmitter2,
+    private readonly approvalService: ApprovalService,
     @InjectModel(WorkAssignment)
     private readonly workAssignmentModel: typeof WorkAssignment,
     @InjectModel(User)
@@ -152,19 +154,24 @@ export class WorkAssignmentService {
         { transaction },
       );
 
-      await transaction.commit();
-
-      await this.notifyAdmins(
-        workAssignment,
+      const approvalRequest = await this.approvalService.submit(
+        "WORK_ASSIGNMENT",
+        workAssignment.id,
         user,
-        "New Work Assignment Added",
-        "menambahkan",
+        workAssignment.get({ plain: true }) as Record<string, unknown>,
+        transaction,
       );
 
+      await transaction.commit();
+      await this.approvalService.notifyAdmins(approvalRequest, "work assignment");
+
       return this.response.success(
-        workAssignment,
+        this.approvalService.getSubmissionResponseData(
+          workAssignment,
+          approvalRequest,
+        ),
         201,
-        "Successfully create work assignment",
+        this.approvalService.getSubmissionResponseMessage(approvalRequest),
       );
     } catch (error) {
       console.error("[WorkAssignment.create]", error);

@@ -19,6 +19,7 @@ import EmploymentTypeEnum, {
 import GenderTypeEnum, {
   getGenderTypeEnumLabel,
 } from "../enums/gender-type.enum";
+import RankType, { getRankTypeEnumLabel } from "../enums/rank-type.enum";
 import MartialStatusEnum, {
   getMartialStatusEnumLabel,
 } from "../enums/martial-status.enum";
@@ -119,6 +120,20 @@ export class EmployeeHistory extends Model {
     },
   })
   marital_status_label: string;
+
+  @Column({
+    type: DataType.TINYINT,
+    allowNull: false,
+  })
+  rank_type: RankType;
+
+  @Column({
+    type: DataType.VIRTUAL,
+    get() {
+      return getRankTypeEnumLabel(this.getDataValue("rank_type"));
+    },
+  })
+  rank_type_label: string;
 
   @Column({
     type: DataType.STRING,

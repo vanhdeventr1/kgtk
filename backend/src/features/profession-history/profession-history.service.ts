@@ -6,6 +6,7 @@ import { Sequelize } from "sequelize-typescript";
 import { QueryBuilderHelper } from "src/cores/helpers/query-builder.helper";
 import { ResponseHelper } from "src/cores/helpers/response.helper";
 import { S3Helper } from "src/cores/helpers/s3.helper";
+import { ApprovalService } from "../approval/approval.service";
 import { User } from "../user/entities/user.entity";
 import UserRoleEnum from "../user/enums/user-role.enum";
 import { CreateProfessionHistoryDto } from "./dto/create-profession-history.dto";
@@ -18,6 +19,7 @@ export class ProfessionHistoryService {
     private readonly response: ResponseHelper,
     private readonly sequelize: Sequelize,
     private readonly eventEmitter: EventEmitter2,
+    private readonly approvalService: ApprovalService,
     @InjectModel(ProfessionHistory)
     private readonly professionHistoryModel: typeof ProfessionHistory,
     @InjectModel(User)
@@ -108,19 +110,24 @@ export class ProfessionHistoryService {
         { transaction },
       );
 
-      await transaction.commit();
-
-      await this.notifyAdmins(
-        professionHistory,
+      const approvalRequest = await this.approvalService.submit(
+        "PROFESSION_HISTORY",
+        professionHistory.id,
         user,
-        "New Profession History Added",
-        "menambahkan",
+        professionHistory.get({ plain: true }) as Record<string, unknown>,
+        transaction,
       );
 
+      await transaction.commit();
+      await this.approvalService.notifyAdmins(approvalRequest, "profession history");
+
       return this.response.success(
-        professionHistory,
+        this.approvalService.getSubmissionResponseData(
+          professionHistory,
+          approvalRequest,
+        ),
         201,
-        "Successfully create profession history",
+        this.approvalService.getSubmissionResponseMessage(approvalRequest),
       );
     } catch (error) {
       console.error("[ProfessionHistory.create]", error);
