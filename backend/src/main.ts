@@ -15,6 +15,7 @@ async function bootstrap() {
   app.useGlobalFilters(new Handler(httpAdapter));
   app.useGlobalInterceptors(new Response());
   app.enableCors({
+    credentials: true,
     origin: (origin, callback) => {
       callback(null, true);
     },

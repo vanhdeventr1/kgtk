@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   Injectable,
+  Inject,
   NotFoundException,
 } from "@nestjs/common";
 import { EventEmitter2 } from "@nestjs/event-emitter";
@@ -20,10 +21,10 @@ import { OrganizationHistory } from "./entities/organization-history.entity";
 @Injectable()
 export class OrganizationHistoryService {
   constructor(
-    private readonly response: ResponseHelper,
-    private readonly sequelize: Sequelize,
-    private readonly eventEmitter: EventEmitter2,
-    private readonly approvalService: ApprovalService,
+    @Inject(ResponseHelper) private readonly response: ResponseHelper,
+    @Inject(Sequelize) private readonly sequelize: Sequelize,
+    @Inject(EventEmitter2) private readonly eventEmitter: EventEmitter2,
+    @Inject(ApprovalService) private readonly approvalService: ApprovalService,
     @InjectModel(OrganizationHistory)
     private readonly organizationHistoryModel: typeof OrganizationHistory,
     @InjectModel(User)

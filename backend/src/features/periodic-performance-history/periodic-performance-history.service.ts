@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ForbiddenException,
   Injectable,
+  Inject,
   NotFoundException,
 } from "@nestjs/common";
 import { EventEmitter2 } from "@nestjs/event-emitter";
@@ -20,9 +21,9 @@ import { PeriodicPerformanceHistory } from "./entities/periodic-performance-hist
 @Injectable()
 export class PeriodicPerformanceHistoryService {
   constructor(
-    private readonly response: ResponseHelper,
-    private readonly sequelize: Sequelize,
-    private readonly eventEmitter: EventEmitter2,
+    @Inject(ResponseHelper) private readonly response: ResponseHelper,
+    @Inject(Sequelize) private readonly sequelize: Sequelize,
+    @Inject(EventEmitter2) private readonly eventEmitter: EventEmitter2,
     @InjectModel(PeriodicPerformanceHistory)
     private readonly periodicPerformanceHistoryModel: typeof PeriodicPerformanceHistory,
     @InjectModel(User)

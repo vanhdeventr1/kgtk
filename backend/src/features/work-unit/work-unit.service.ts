@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ForbiddenException,
   Injectable,
+  Inject,
 } from "@nestjs/common";
 import { InjectModel } from "@nestjs/sequelize";
 import { Op } from "sequelize";
@@ -19,8 +20,8 @@ export class WorkUnitService {
   constructor(
     @InjectModel(WorkUnit)
     private readonly workUnitModel: typeof WorkUnit,
-    private readonly response: ResponseHelper,
-    private readonly sequelize: Sequelize,
+    @Inject(ResponseHelper) private readonly response: ResponseHelper,
+    @Inject(Sequelize) private readonly sequelize: Sequelize,
   ) {}
 
   private assertAdmin(user: User) {

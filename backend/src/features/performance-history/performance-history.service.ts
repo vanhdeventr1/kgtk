@@ -2,17 +2,22 @@ import {
   BadRequestException,
   ForbiddenException,
   Injectable,
+  Inject,
   NotFoundException,
 } from "@nestjs/common";
 import { EventEmitter2 } from "@nestjs/event-emitter";
 import { InjectModel } from "@nestjs/sequelize";
-import { Transaction } from "sequelize";
+import { Op, Transaction } from "sequelize";
 import { Sequelize } from "sequelize-typescript";
 import { QueryBuilderHelper } from "src/cores/helpers/query-builder.helper";
 import { ResponseHelper } from "src/cores/helpers/response.helper";
 import { User } from "../user/entities/user.entity";
 import UserRoleEnum from "../user/enums/user-role.enum";
 import { EmployeeHistory } from "../employee-history/entities/employee-history.entity";
+import { PositionAssignment } from "../position-assignment/entities/position-assignment.entity";
+import { ApprovalRequest } from "../approval/entities/approval-request.entity";
+import { ApprovalStatus } from "../approval/enums/approval-status.enum";
+import { WorkUnit } from "../work-unit/entities/work-unit.entity";
 import { CreatePerformanceHistoryDto } from "./dto/create-performance-history.dto";
 import { UpdatePerformanceHistoryDto } from "./dto/update-performance-history.dto";
 import { PerformanceHistory } from "./entities/performance-history.entity";
@@ -20,15 +25,21 @@ import { PerformanceHistory } from "./entities/performance-history.entity";
 @Injectable()
 export class PerformanceHistoryService {
   constructor(
-    private readonly response: ResponseHelper,
-    private readonly sequelize: Sequelize,
-    private readonly eventEmitter: EventEmitter2,
+    @Inject(ResponseHelper) private readonly response: ResponseHelper,
+    @Inject(Sequelize) private readonly sequelize: Sequelize,
+    @Inject(EventEmitter2) private readonly eventEmitter: EventEmitter2,
     @InjectModel(PerformanceHistory)
     private readonly performanceHistoryModel: typeof PerformanceHistory,
     @InjectModel(User)
     private readonly userModel: typeof User,
     @InjectModel(EmployeeHistory)
     private readonly employeeHistoryModel: typeof EmployeeHistory,
+    @InjectModel(PositionAssignment)
+    private readonly positionAssignmentModel: typeof PositionAssignment,
+    @InjectModel(ApprovalRequest)
+    private readonly approvalModel: typeof ApprovalRequest,
+    @InjectModel(WorkUnit)
+    private readonly workUnitModel: typeof WorkUnit,
   ) {}
 
   private assertAdmin(user: User) {
@@ -86,7 +97,8 @@ export class PerformanceHistoryService {
   async create(dto: CreatePerformanceHistoryDto, user: User) {
     this.assertAdmin(user);
 
-    if (!(await this.userModel.findByPk(dto.user_id))) {
+    const targetUser = await this.userModel.findByPk(dto.user_id);
+    if (!targetUser || targetUser.role !== UserRoleEnum.USER) {
       throw new NotFoundException("User not found");
     }
     const employeeHistory = await this.employeeHistoryModel.findOne({
@@ -100,10 +112,59 @@ export class PerformanceHistoryService {
       throw new NotFoundException("Employee does not have a work unit assigned");
     }
 
+    const workUnit = await this.workUnitModel.findByPk(employeeHistory.work_unit_id);
+    if (!workUnit) {
+      throw new NotFoundException("Employee work unit was not found");
+    }
+
+    const positionAssignments = await this.positionAssignmentModel.findAll({
+        where: { user_id: dto.user_id },
+        order: [["updated_at", "DESC"], ["id", "DESC"]],
+      });
+    const positionIds = positionAssignments.map((assignment) => assignment.id);
+    const positionApprovals = positionIds.length
+      ? await this.approvalModel.findAll({
+        where: {
+          entity_type: "POSITION_ASSIGNMENT",
+          entity_id: { [Op.in]: positionIds },
+        },
+        order: [["created_at", "DESC"]],
+      })
+      : [];
+    const approvedPosition = positionApprovals.find(
+      (approval) => approval.status === ApprovalStatus.APPROVED,
+    );
+    let approvedPositionData: any = approvedPosition?.record_snapshot;
+    while (typeof approvedPositionData === "string") {
+      try {
+        approvedPositionData = JSON.parse(approvedPositionData);
+      } catch {
+        break;
+      }
+    }
+    const employeePosition = approvedPosition
+      ? approvedPositionData?.position_name
+      : positionApprovals.length === 0
+        ? positionAssignments[0]?.position_name
+        : undefined;
+    if (!employeePosition) {
+      throw new NotFoundException(
+        "Employee does not have an approved position assignment",
+      );
+    }
+
     const transaction = await this.sequelize.transaction();
     try {
       const assessment = await this.performanceHistoryModel.create(
-        { ...dto, work_unit_id: employeeHistory.work_unit_id },
+        {
+          ...dto,
+          work_unit_id: employeeHistory.work_unit_id,
+          agency_name: workUnit.unit_name,
+          employee_name: employeeHistory.name,
+          employee_nip: employeeHistory.nip,
+          rank_type: employeeHistory.rank_type,
+          employee_position: employeePosition,
+        },
         { transaction },
       );
 

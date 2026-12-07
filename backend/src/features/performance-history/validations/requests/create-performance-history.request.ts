@@ -34,12 +34,13 @@ export const createPerformanceHistorySchema = Joi.object({
     .iso()
     .min(Joi.ref("period_start_date"))
     .required(),
-  agency_name: requiredText,
-
-  employee_name: requiredText,
-  employee_nip: requiredText,
-  rank_type: Joi.number().valid(...rankTypes).required(),
-  employee_position: requiredText,
+  // These are derived from the selected user's approved employee and position data.
+  // Keep them optional for older clients; the service never trusts client values.
+  agency_name: Joi.string().trim().optional(),
+  employee_name: Joi.string().trim().optional(),
+  employee_nip: Joi.string().trim().optional(),
+  rank_type: Joi.number().valid(...rankTypes).optional(),
+  employee_position: Joi.string().trim().optional(),
 
   organization_performance_rating: Joi.string()
     .valid(...finalRatings)

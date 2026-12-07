@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from "@nestjs/common";
+import { Inject, Injectable, NotFoundException } from "@nestjs/common";
 import { InjectModel } from "@nestjs/sequelize";
 import { Transaction } from "sequelize";
 import { Sequelize } from "sequelize-typescript";
@@ -15,8 +15,8 @@ import { PppkDocument } from "./entities/pppk-document.entity";
 @Injectable()
 export class PppkDocumentService {
   constructor(
-    private readonly response: ResponseHelper,
-    private readonly sequelize: Sequelize,
+    @Inject(ResponseHelper) private readonly response: ResponseHelper,
+    @Inject(Sequelize) private readonly sequelize: Sequelize,
     @InjectModel(PppkDocument)
     private readonly pppkDocumentModel: typeof PppkDocument,
     @InjectModel(EducationHistory)

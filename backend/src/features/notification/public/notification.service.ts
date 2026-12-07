@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
 import { QueryBuilderHelper } from 'src/cores/helpers/query-builder.helper';
 import { ResponseHelper } from 'src/cores/helpers/response.helper';
@@ -8,7 +8,7 @@ import { Notification } from '../entities/notification.entity';
 @Injectable()
 export class NotificationService {
   constructor(
-    private response: ResponseHelper,
+    @Inject(ResponseHelper) private response: ResponseHelper,
     @InjectModel(Notification)
     private notificationModel: typeof Notification,
   ) {}

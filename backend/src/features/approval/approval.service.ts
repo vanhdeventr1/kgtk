@@ -2,11 +2,13 @@ import {
   BadRequestException,
   ForbiddenException,
   Injectable,
+  Inject,
   NotFoundException,
 } from "@nestjs/common";
 import { EventEmitter2 } from "@nestjs/event-emitter";
 import { InjectModel } from "@nestjs/sequelize";
 import { Transaction } from "sequelize";
+import { Op } from "sequelize";
 import { Sequelize } from "sequelize-typescript";
 import { ResponseHelper } from "src/cores/helpers/response.helper";
 import { User } from "src/features/user/entities/user.entity";
@@ -21,9 +23,9 @@ export class ApprovalService {
     private readonly approvalModel: typeof ApprovalRequest,
     @InjectModel(User)
     private readonly userModel: typeof User,
-    private readonly sequelize: Sequelize,
-    private readonly eventEmitter: EventEmitter2,
-    private readonly response: ResponseHelper,
+    @Inject(Sequelize) private readonly sequelize: Sequelize,
+    @Inject(EventEmitter2) private readonly eventEmitter: EventEmitter2,
+    @Inject(ResponseHelper) private readonly response: ResponseHelper,
   ) {}
 
   private assertAdmin(user: User) {
@@ -46,6 +48,16 @@ export class ApprovalService {
     };
 
     return labels[entityType] ?? "data baru";
+  }
+
+  private parseSnapshot(snapshot: unknown) {
+    if (typeof snapshot !== "string") return snapshot;
+
+    try {
+      return JSON.parse(snapshot);
+    } catch {
+      return snapshot;
+    }
   }
 
   async submit(
@@ -124,10 +136,41 @@ export class ApprovalService {
 
     const requests = await this.approvalModel.findAll({
       where: { status: ApprovalStatus.PENDING },
+      include: [{ association: "submitter", attributes: ["id", "name", "email", "username"] }],
       order: [["created_at", "ASC"]],
     });
 
-    return this.response.success(requests, 200, "Pending approval requests");
+    if (!requests.length) {
+      return this.response.success([], 200, "Pending approval requests");
+    }
+
+    const entityConditions = requests.map((request) => ({
+      entity_type: request.entity_type,
+      entity_id: request.entity_id,
+    }));
+    const history = await this.approvalModel.findAll({
+      where: { [Op.or]: entityConditions },
+      order: [["created_at", "DESC"]],
+    });
+
+    const result = requests.map((request) => {
+      const related = history.filter(
+        (entry) => entry.entity_type === request.entity_type &&
+          Number(entry.entity_id) === Number(request.entity_id),
+      );
+      const previousApproved = related.find(
+        (entry) => entry.id !== request.id && entry.status === ApprovalStatus.APPROVED,
+      );
+      return {
+        ...request.get({ plain: true }),
+        submitter: request.submitter?.get({ plain: true }) ?? null,
+        action: previousApproved ? "UPDATE" : "CREATE",
+        old_data: this.parseSnapshot(previousApproved?.record_snapshot ?? null),
+        new_data: this.parseSnapshot(request.record_snapshot),
+      };
+    });
+
+    return this.response.success(result, 200, "Pending approval requests");
   }
 
   async findMine(user: User) {
@@ -148,6 +191,13 @@ export class ApprovalService {
       throw new BadRequestException("A note is required when rejecting data");
     }
     return this.review(id, user, ApprovalStatus.REJECTED, note);
+  }
+
+  async requestRevision(id: number, user: User, note?: string) {
+    if (!note?.trim()) {
+      throw new BadRequestException("A note is required when requesting a revision");
+    }
+    return this.review(id, user, ApprovalStatus.REVISION, note);
   }
 
   private async review(
@@ -188,7 +238,11 @@ export class ApprovalService {
 
   private async notifySubmitter(request: ApprovalRequest) {
     const approved = request.status === ApprovalStatus.APPROVED;
-    const decision = approved ? "disetujui" : "ditolak";
+    const decision = approved
+      ? "disetujui"
+      : request.status === ApprovalStatus.REVISION
+        ? "memerlukan revisi"
+        : "ditolak";
     const entityLabel = this.getEntityLabel(request.entity_type);
     const noteText = request.note ? ` Catatan admin: ${request.note}` : "";
 

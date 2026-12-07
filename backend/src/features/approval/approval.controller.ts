@@ -45,4 +45,14 @@ export class ApprovalController {
   ) {
     return this.approvalService.reject(Number(id), user, body?.note);
   }
+
+  @UseGuards(JwtAuthGuard)
+  @Put(":id/revision")
+  requestRevision(
+    @Param("id") id: string,
+    @Body(new JoiValidationPipe(noteSchema)) body: { note?: string },
+    @CurrentUser() user: User,
+  ) {
+    return this.approvalService.requestRevision(Number(id), user, body?.note);
+  }
 }

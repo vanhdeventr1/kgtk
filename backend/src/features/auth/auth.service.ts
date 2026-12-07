@@ -1,4 +1,4 @@
-import { HttpStatus, Injectable } from "@nestjs/common";
+import { HttpStatus, Inject, Injectable } from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
 import { InjectModel } from "@nestjs/sequelize";
 import { Op } from "sequelize";
@@ -6,13 +6,14 @@ import { Sequelize } from "sequelize-typescript";
 import { ResponseHelper } from "src/cores/helpers/response.helper";
 import { CreateUserDto } from "src/features/auth/dto/create-user.dto";
 import { User } from "../user/entities/user.entity";
+import UserRoleEnum from "../user/enums/user-role.enum";
 
 @Injectable()
 export class AuthService {
   constructor(
-    private response: ResponseHelper,
-    private sequelize: Sequelize,
-    private jwtService: JwtService,
+    @Inject(ResponseHelper) private response: ResponseHelper,
+    @Inject(Sequelize) private sequelize: Sequelize,
+    @Inject(JwtService) private jwtService: JwtService,
     @InjectModel(User) private userModel: typeof User,
   ) {}
 
@@ -33,6 +34,7 @@ export class AuthService {
       });
 
       if (user) {
+        if (user.is_active === false) return false;
         const isValid = await Bun.password.verify(
           password,
           user.password.replace(/\$2y\$|\$2a\$/, "$2b$"),
@@ -64,8 +66,9 @@ export class AuthService {
         algorithm: "bcrypt",
         cost: 10,
       });
+      createUserDto.role = UserRoleEnum.USER;
       const user = await this.userModel
-        .create({ ...createUserDto })
+        .create({ ...createUserDto, is_active: true })
         .then((value) => value.toJSON());
 
       delete user.password;

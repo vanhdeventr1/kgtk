@@ -11,6 +11,7 @@ import {
   UseGuards,
   UseInterceptors,
 } from "@nestjs/common";
+import * as Joi from "joi";
 import { CurrentUser } from "src/cores/decorators/current-user.decorator";
 import { JwtAuthGuard } from "src/cores/guards/jwt-auth.guard";
 import { JoiValidationParamPipe } from "src/cores/validators/pipes/joi-validation-param.pipe";
@@ -23,14 +24,56 @@ import { FileInterceptor } from "@nestjs/platform-express";
 import { changePasswordSchema } from "./validations/requests/change-password.request";
 import { JoiValidationPipe } from "src/cores/validators/pipes/joi-validation.pipe";
 import { ChangePasswordDto } from "./dto/change-password.dto";
+import { CreateAdminUserDto } from "./dto/create-admin-user.dto";
+
+const createAdminUserSchema = Joi.object({
+  name: Joi.string().trim().min(1).required(),
+  email: Joi.string().email().trim().required(),
+  username: Joi.string().trim().min(3).required(),
+  password: Joi.string().min(8).required(),
+  is_active: Joi.boolean().default(true),
+}).options({ abortEarly: false });
+
+const userStatusSchema = Joi.object({
+  is_active: Joi.boolean().required(),
+}).options({ abortEarly: false });
 
 @Controller()
 export class UserController {
   constructor(private readonly userService: UserService) {}
 
+  @UseGuards(JwtAuthGuard)
   @Get()
-  findAll(@Query() query: any) {
-    return this.userService.findAll(query);
+  findAll(@Query() query: any, @CurrentUser() currentUser: User) {
+    return this.userService.findAll(query, currentUser);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Post()
+  createAdminUser(
+    @Body(new JoiValidationPipe(createAdminUserSchema)) dto: CreateAdminUserDto,
+    @CurrentUser() currentUser: User,
+  ) {
+    return this.userService.createAdminUser(dto, currentUser);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Put(":id/status")
+  setActive(
+    @Param("id", new JoiValidationParamPipe(userIdParamSchema)) user: User,
+    @Body(new JoiValidationPipe(userStatusSchema)) body: { is_active: boolean },
+    @CurrentUser() currentUser: User,
+  ) {
+    return this.userService.setActive(user.id, body.is_active, currentUser);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Get(":id/profile")
+  getAdminProfile(
+    @Param("id", new JoiValidationParamPipe(userIdParamSchema)) user: User,
+    @CurrentUser() currentUser: User,
+  ) {
+    return this.userService.getAdminProfile(user.id, currentUser);
   }
 
   @UseGuards(JwtAuthGuard)

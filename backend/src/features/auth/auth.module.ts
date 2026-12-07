@@ -3,6 +3,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
 import { SequelizeModule } from '@nestjs/sequelize';
+import { ResponseModule } from 'src/cores/modules/response/response.module';
 import { JwtStrategy } from 'src/cores/strategies/jwt.strategy';
 import { LocalStrategy } from 'src/cores/strategies/local.strategy';
 import { User } from '../user/entities/user.entity';
@@ -11,6 +12,7 @@ import { AuthService } from './auth.service';
 
 @Module({
   imports: [
+    ResponseModule,
     SequelizeModule.forFeature([User]),
     PassportModule,
     JwtModule.registerAsync({

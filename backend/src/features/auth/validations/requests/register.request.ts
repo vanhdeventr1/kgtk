@@ -5,7 +5,9 @@ import { User } from "src/features/user/entities/user.entity";
 export const registerSchema = Joi.object({
   name: Joi.string().required(),
   username: Joi.string()
-    .allow("", null)
+    .trim()
+    .min(3)
+    .required()
     .external(async (value, helper) => {
       if (value) {
         const user = await User.findOne({
@@ -29,7 +31,5 @@ export const registerSchema = Joi.object({
       }
       return value;
     }),
-  password: Joi.string().min(8),
-  status: Joi.number().optional().allow(null),
-  role: Joi.number().optional().allow(null).default(0),
+  password: Joi.string().min(8).required(),
 }).options({ abortEarly: false });

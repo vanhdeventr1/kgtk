@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from "@nestjs/common";
+import { Inject, Injectable, NotFoundException } from "@nestjs/common";
 import { EventEmitter2 } from "@nestjs/event-emitter";
 import { InjectModel } from "@nestjs/sequelize";
 import { Transaction } from "sequelize";
@@ -16,10 +16,10 @@ import { ProfessionHistory } from "./entities/profession-history.entity";
 @Injectable()
 export class ProfessionHistoryService {
   constructor(
-    private readonly response: ResponseHelper,
-    private readonly sequelize: Sequelize,
-    private readonly eventEmitter: EventEmitter2,
-    private readonly approvalService: ApprovalService,
+    @Inject(ResponseHelper) private readonly response: ResponseHelper,
+    @Inject(Sequelize) private readonly sequelize: Sequelize,
+    @Inject(EventEmitter2) private readonly eventEmitter: EventEmitter2,
+    @Inject(ApprovalService) private readonly approvalService: ApprovalService,
     @InjectModel(ProfessionHistory)
     private readonly professionHistoryModel: typeof ProfessionHistory,
     @InjectModel(User)
