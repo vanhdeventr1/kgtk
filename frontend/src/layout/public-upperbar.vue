@@ -1,5 +1,5 @@
 <template>
-  <header class="sticky top-0 z-20 flex h-[62px] items-center justify-between border-b border-slate-200 bg-white px-3 sm:px-5">
+  <header class="sticky top-0 z-20 flex h-[50px] shrink-0 items-center justify-between border-b border-slate-200 bg-white px-3 sm:px-6">
     <div class="flex items-center gap-2.5">
       <button type="button" class="rounded-md border border-slate-200 p-1.5 text-slate-600 md:hidden" aria-label="Buka menu" @click="$emit('toggle-menu')"><Menu class="h-4 w-4" /></button>
       <div class="leading-tight">

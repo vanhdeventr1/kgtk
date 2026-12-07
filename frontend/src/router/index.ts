@@ -59,6 +59,11 @@ const routes: Array<RouteRecordRaw> = [
       roles: [UserRoleEnum.USER],
     },
   },
+  {
+    path: "/public/:module",
+    component: () => import("@/views/public/history-module.vue"),
+    meta: { requiresAuth: true, roles: [UserRoleEnum.USER] },
+  },
 ];
 
 const router = createRouter({
