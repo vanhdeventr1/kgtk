@@ -28,7 +28,7 @@ import { computed, onMounted, onUnmounted, ref } from "vue";
 import { Bell, LogOut, Menu } from "lucide-vue-next";
 
 const props = defineProps<{ displayName: string }>();
-defineEmits<["logout", "toggle-menu"]>();
+defineEmits<{ logout: []; "toggle-menu": [] }>();
 const initials = computed(() => props.displayName.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join(""));
 const currentTime = ref("");
 const currentDate = ref("");

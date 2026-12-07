@@ -39,7 +39,7 @@
           <button type="button" class="rounded-md p-1 text-slate-400 hover:bg-red-50 hover:text-red-600" title="Keluar" aria-label="Keluar" @click="$emit('logout')"><LogOut class="h-3.5 w-3.5" /></button>
         </div>
         <div class="mt-2 flex items-center justify-between border-t border-slate-200 pt-1.5 text-[8px] text-slate-400">
-          <span>RuangASN</span><button type="button" class="hover:text-blue-600" @click="$emit('toggle-collapse')">Tutup Sidebar</button>
+          <span>RuangASN</span><span>Pegawai ASN</span>
         </div>
       </div>
     </div>
@@ -48,10 +48,14 @@
 
 <script setup lang="ts">
 import { computed } from "vue";
-import { Activity, Archive, Award, BellRing, BriefcaseBusiness, Building2, ClipboardCheck, ClipboardList, FileBadge, FileCheck2, GraduationCap, Heart, LayoutDashboard, LogOut, Send, UserRound, UsersRound, X } from "lucide-vue-next";
+import { Activity, Archive, Award, BriefcaseBusiness, Building2, ClipboardCheck, ClipboardList, FileCheck2, GraduationCap, LayoutDashboard, LogOut, Send, UserRound, UsersRound, X } from "lucide-vue-next";
 
 const props = defineProps<{ activeMenu: string; displayName: string; isMobileOpen: boolean }>();
-const emit = defineEmits<["select-menu", "logout", "close-mobile", "toggle-collapse"]>();
+const emit = defineEmits<{
+  "select-menu": [id: string];
+  logout: [];
+  "close-mobile": [];
+}>();
 const initials = computed(() => props.displayName.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join(""));
 const primaryItems = [
   { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
