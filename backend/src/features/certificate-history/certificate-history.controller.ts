@@ -46,6 +46,13 @@ export class CertificateHistoryController {
 
   @UseGuards(JwtAuthGuard)
   @UseInterceptors(FileInterceptor("file"))
+  @Post("upload")
+  uploadCertificateBeforeCreate(@UploadedFile() file: Express.Multer.File) {
+    return this.certificateHistoryService.uploadCertificate(file);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @UseInterceptors(FileInterceptor("file"))
   @Post(":id/upload")
   uploadCertificate(@UploadedFile() file: Express.Multer.File) {
     return this.certificateHistoryService.uploadCertificate(file);

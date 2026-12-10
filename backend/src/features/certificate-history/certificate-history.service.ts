@@ -182,26 +182,26 @@ export class CertificateHistoryService {
     user: User,
   ) {
     this.assertOwner(certificateHistory, user);
+    await this.approvalService.assertNotPending("CERTIFICATE_HISTORY", certificateHistory.id);
 
     const transaction = await this.sequelize.transaction();
 
     try {
-      await certificateHistory.update(updateCertificateHistoryDto, {
-        transaction,
-      });
-      await transaction.commit();
-
-      await this.notifyAdmins(
-        certificateHistory,
-        user,
-        "Certificate History Updated",
-        "memperbarui",
+      const snapshot = {
+        ...certificateHistory.get({ plain: true }),
+        ...updateCertificateHistoryDto,
+      } as Record<string, unknown>;
+      const approvalRequest = await this.approvalService.submitUpdate(
+        "CERTIFICATE_HISTORY", certificateHistory.id, user,
+        certificateHistory.get({ plain: true }) as Record<string, unknown>, snapshot, transaction,
       );
+      await transaction.commit();
+      await this.approvalService.notifyAdmins(approvalRequest, "certificate history");
 
       return this.response.success(
-        certificateHistory,
-        200,
-        "Successfully update certificate history",
+        this.approvalService.getSubmissionResponseData(snapshot, approvalRequest),
+        202,
+        this.approvalService.getSubmissionResponseMessage(approvalRequest),
       );
     } catch (error) {
       console.error("[CertificateHistory.update]", error);
@@ -212,6 +212,7 @@ export class CertificateHistoryService {
 
   async remove(certificateHistory: CertificateHistory, user: User) {
     this.assertOwner(certificateHistory, user);
+    await this.approvalService.assertNotPending("CERTIFICATE_HISTORY", certificateHistory.id);
 
     const transaction = await this.sequelize.transaction();
 
