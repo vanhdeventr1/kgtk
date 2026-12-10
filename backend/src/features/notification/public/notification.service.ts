@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
 import { QueryBuilderHelper } from 'src/cores/helpers/query-builder.helper';
 import { ResponseHelper } from 'src/cores/helpers/response.helper';
@@ -63,6 +63,10 @@ export class NotificationService {
         },
       });
 
+      if (!notification) {
+        throw new NotFoundException('Notification not found');
+      }
+
       await notification.update({ read_at: new Date() });
 
       return this.response.success(
@@ -71,6 +75,7 @@ export class NotificationService {
         'Successfully marked notifications as read',
       );
     } catch (error) {
+      if (error instanceof NotFoundException) throw error;
       return this.response.fail(error, 400);
     }
   }
