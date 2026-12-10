@@ -65,8 +65,6 @@ export class WorkUnitService {
   }
 
   async findAll(query: any, user: User) {
-    this.assertAdmin(user);
-
     try {
       const { count, data } = await new QueryBuilderHelper(
         this.workUnitModel,
@@ -134,6 +132,18 @@ export class WorkUnitService {
 
       return this.response.success({}, 200, "Successfully delete work unit");
     } catch (error) {
+      const databaseError = error as any;
+      if (
+        databaseError?.name === "SequelizeForeignKeyConstraintError" ||
+        databaseError?.parent?.errno === 1451 ||
+        databaseError?.original?.errno === 1451
+      ) {
+        return this.response.fail(
+          "Jabatan kerja ini masih digunakan oleh data pegawai atau penilaian kinerja, sehingga tidak dapat dihapus. Nonaktifkan jabatan kerja jika sudah tidak digunakan.",
+          400,
+        );
+      }
+
       return this.response.fail(error, 400);
     }
   }
