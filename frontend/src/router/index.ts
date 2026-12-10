@@ -52,12 +52,92 @@ const routes: Array<RouteRecordRaw> = [
     meta: { requiresAuth: true, roles: [UserRoleEnum.ADMIN] },
   },
   {
+    path: "/admin/periodic-performance-history",
+    component: () => import("@/views/admin/periodic-performance-history.vue"),
+    meta: { requiresAuth: true, roles: [UserRoleEnum.ADMIN] },
+  },
+  {
+    path: "/admin/pppk-archives",
+    component: () => import("@/views/admin/pppk-archives.vue"),
+    meta: { requiresAuth: true, roles: [UserRoleEnum.ADMIN] },
+  },
+  {
     path: "/public/dashboard",
     component: () => import("@/views/public/dashboard.vue"),
     meta: {
       requiresAuth: true,
       roles: [UserRoleEnum.USER],
     },
+  },
+  {
+    path: "/public/employee",
+    component: () => import("@/views/public/employee.vue"),
+    meta: { requiresAuth: true, roles: [UserRoleEnum.USER] },
+  },
+  {
+    path: "/public/family",
+    component: () => import("@/views/public/family.vue"),
+    meta: { requiresAuth: true, roles: [UserRoleEnum.USER] },
+  },
+  {
+    path: "/public/education",
+    component: () => import("@/views/public/education.vue"),
+    meta: { requiresAuth: true, roles: [UserRoleEnum.USER] },
+  },
+  {
+    path: "/public/certificate",
+    component: () => import("@/views/public/certificate.vue"),
+    meta: { requiresAuth: true, roles: [UserRoleEnum.USER] },
+  },
+  {
+    path: "/public/profession",
+    component: () => import("@/views/public/profession.vue"),
+    meta: { requiresAuth: true, roles: [UserRoleEnum.USER] },
+  },
+  {
+    path: "/public/achievement",
+    component: () => import("@/views/public/achievement.vue"),
+    meta: { requiresAuth: true, roles: [UserRoleEnum.USER] },
+  },
+  {
+    path: "/public/organization",
+    component: () => import("@/views/public/organization.vue"),
+    meta: { requiresAuth: true, roles: [UserRoleEnum.USER] },
+  },
+  {
+    path: "/public/position",
+    component: () => import("@/views/public/position.vue"),
+    meta: { requiresAuth: true, roles: [UserRoleEnum.USER] },
+  },
+  {
+    path: "/public/assignment",
+    component: () => import("@/views/public/assignment.vue"),
+    meta: { requiresAuth: true, roles: [UserRoleEnum.USER] },
+  },
+  {
+    path: "/public/submissions",
+    component: () => import("@/views/public/submissions.vue"),
+    meta: { requiresAuth: true, roles: [UserRoleEnum.USER] },
+  },
+  {
+    path: "/settings",
+    component: () => import("@/views/account/settings.vue"),
+    meta: { requiresAuth: true, roles: [UserRoleEnum.USER, UserRoleEnum.ADMIN] },
+  },
+  {
+    path: "/public/annual-performance",
+    component: () => import("@/views/public/annual-performance.vue"),
+    meta: { requiresAuth: true, roles: [UserRoleEnum.USER] },
+  },
+  {
+    path: "/public/periodic-performance",
+    component: () => import("@/views/public/periodic-performance.vue"),
+    meta: { requiresAuth: true, roles: [UserRoleEnum.USER] },
+  },
+  {
+    path: "/public/pppk",
+    component: () => import("@/views/public/pppk.vue"),
+    meta: { requiresAuth: true, roles: [UserRoleEnum.USER] },
   },
   {
     path: "/public/:module",
