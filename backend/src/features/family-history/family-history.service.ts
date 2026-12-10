@@ -1,28 +1,24 @@
 import { Inject, Injectable, NotFoundException } from "@nestjs/common";
-import { EventEmitter2 } from "@nestjs/event-emitter";
 import { InjectModel } from "@nestjs/sequelize";
-import { Transaction } from "sequelize";
+import { Op, Transaction } from "sequelize";
 import { Sequelize } from "sequelize-typescript";
 import { QueryBuilderHelper } from "src/cores/helpers/query-builder.helper";
 import { ResponseHelper } from "src/cores/helpers/response.helper";
-import { ApprovalService } from "../approval/approval.service";
+import { S3Helper } from "src/cores/helpers/s3.helper";
 import { User } from "../user/entities/user.entity";
 import UserRoleEnum from "../user/enums/user-role.enum";
 import { CreateFamilyHistoryDto } from "./dto/create-family-history.dto";
 import { UpdateFamilyHistoryDto } from "./dto/update-family-history.dto";
 import { FamilyHistory } from "./entities/family-history.entity";
+import RelationshipStatus from "./enums/relationship-status.enum";
 
 @Injectable()
 export class FamilyHistoryService {
   constructor(
     @Inject(ResponseHelper) private readonly response: ResponseHelper,
     @Inject(Sequelize) private readonly sequelize: Sequelize,
-    @Inject(EventEmitter2) private readonly eventEmitter: EventEmitter2,
-    @Inject(ApprovalService) private readonly approvalService: ApprovalService,
     @InjectModel(FamilyHistory)
     private readonly familyHistoryModel: typeof FamilyHistory,
-    @InjectModel(User)
-    private readonly userModel: typeof User,
   ) {}
 
   // 404 (not 403) so we don't reveal which ids exist
@@ -38,65 +34,75 @@ export class FamilyHistoryService {
     }
   }
 
-  private async notifyAdmins(
-    familyHistory: FamilyHistory,
-    user: User,
-    title: string,
-    action: string,
-  ) {
-    try {
-      const admins = await this.userModel.findAll({
-        where: { role: UserRoleEnum.ADMIN },
-        attributes: ["id"],
-      });
+  private async nikAlreadyUsed(nik: string, excludeId?: number) {
+    const where: any = { nik };
+    if (excludeId) where.id = { [Op.ne]: excludeId };
+    return this.familyHistoryModel.findOne({ where, paranoid: false });
+  }
 
-      await Promise.all(
-        admins.map((admin) =>
-          this.eventEmitter.emitAsync("notification", ["system"], {
-            type: "FAMILY_HISTORY",
-            data: { id: familyHistory.id },
-            notified_user_id: admin.id,
-            message: `${user.name || "Seorang karyawan"} telah ${action} data keluarga ${familyHistory.full_name}.`,
-            title,
-          }),
-        ),
+  private isUniqueConstraintError(error: any) {
+    return error?.name === "SequelizeUniqueConstraintError";
+  }
+
+  async uploadFamilyDocument(file: Express.Multer.File) {
+    if (!file) {
+      return this.response.fail("Dokumen akta nikah wajib diunggah", 400);
+    }
+
+    const allowedTypes = new Set(["application/pdf", "image/jpeg"]);
+    if (!allowedTypes.has(file.mimetype)) {
+      return this.response.fail("Format dokumen harus PDF atau JPG", 400);
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      return this.response.fail("Ukuran dokumen maksimal 10 MB", 400);
+    }
+
+    try {
+      const s3Helper = new S3Helper();
+      const uploadResult = await s3Helper.uploadFile(
+        file,
+        "family-history",
+        "public-read",
+      );
+      const fileUrl = new URL(uploadResult.Location);
+      return this.response.success(
+        { url: fileUrl.href, file_path: fileUrl.pathname.substring(1) },
+        200,
+        "Dokumen keluarga berhasil diunggah",
       );
     } catch (error) {
-      console.error("[FamilyHistory.notifyAdmins] Failed to notify admins", error);
+      console.error("[FamilyHistory.uploadFamilyDocument]", error);
+      return this.response.fail(error, 400);
     }
   }
 
   async create(createFamilyHistoryDto: CreateFamilyHistoryDto, user: User) {
+    const nik = createFamilyHistoryDto.nik.trim();
+    if (await this.nikAlreadyUsed(nik)) {
+      return this.response.fail("NIK sudah digunakan oleh anggota keluarga lain", 400);
+    }
+
     const transaction = await this.sequelize.transaction();
 
     try {
       const familyHistory = await this.familyHistoryModel.create(
-        { ...createFamilyHistoryDto, user_id: user.id },
+        { ...createFamilyHistoryDto, nik, user_id: user.id },
         { transaction },
       );
 
-      const approvalRequest = await this.approvalService.submit(
-        "FAMILY_HISTORY",
-        familyHistory.id,
-        user,
-        familyHistory.get({ plain: true }) as Record<string, unknown>,
-        transaction,
-      );
-
       await transaction.commit();
-      await this.approvalService.notifyAdmins(approvalRequest, "family history");
 
       return this.response.success(
-        this.approvalService.getSubmissionResponseData(
-          familyHistory,
-          approvalRequest,
-        ),
+        familyHistory,
         201,
-        this.approvalService.getSubmissionResponseMessage(approvalRequest),
+        "Data keluarga berhasil ditambahkan",
       );
     } catch (error) {
       console.error("[FamilyHistory.create]", error);
       await this.safeRollback(transaction);
+      if (this.isUniqueConstraintError(error)) {
+        return this.response.fail("NIK sudah digunakan oleh anggota keluarga lain", 400);
+      }
       return this.response.fail(error, 400);
     }
   }
@@ -143,28 +149,39 @@ export class FamilyHistoryService {
     user: User,
   ) {
     this.assertOwner(familyHistory, user);
-
-    const transaction = await this.sequelize.transaction();
-
+    const data = { ...updateFamilyHistoryDto };
+    if (data.nik !== undefined) {
+      data.nik = data.nik.trim();
+      if (await this.nikAlreadyUsed(data.nik, familyHistory.id)) {
+        return this.response.fail("NIK sudah digunakan oleh anggota keluarga lain", 400);
+      }
+    }
+    const relationshipStatus = Number(
+      data.relationship_status ?? familyHistory.relationship_status,
+    );
+    if (relationshipStatus === RelationshipStatus.SPOUSE) {
+      const documentUrl = data.url !== undefined ? data.url : familyHistory.url;
+      const documentPath = data.file_path !== undefined ? data.file_path : familyHistory.file_path;
+      if (!documentUrl || !documentPath) {
+        return this.response.fail("Dokumen akta nikah wajib diunggah untuk hubungan pasangan", 400);
+      }
+    } else if (data.relationship_status !== undefined) {
+      data.url = null;
+      data.file_path = null;
+    }
     try {
-      await familyHistory.update(updateFamilyHistoryDto, { transaction });
-      await transaction.commit();
-
-      await this.notifyAdmins(
-        familyHistory,
-        user,
-        "Family History Updated",
-        "memperbarui",
-      );
+      await familyHistory.update(data);
 
       return this.response.success(
         familyHistory,
         200,
-        "Successfully update family history",
+        "Data keluarga berhasil diperbarui",
       );
     } catch (error) {
       console.error("[FamilyHistory.update]", error);
-      await this.safeRollback(transaction);
+      if (this.isUniqueConstraintError(error)) {
+        return this.response.fail("NIK sudah digunakan oleh anggota keluarga lain", 400);
+      }
       return this.response.fail(error, 400);
     }
   }

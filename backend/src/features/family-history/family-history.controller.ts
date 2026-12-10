@@ -7,8 +7,11 @@ import {
   Post,
   Put,
   Query,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from "@nestjs/common";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { CurrentUser } from "src/cores/decorators/current-user.decorator";
 import { JwtAuthGuard } from "src/cores/guards/jwt-auth.guard";
 import { JoiValidationParamPipe } from "src/cores/validators/pipes/joi-validation-param.pipe";
@@ -34,6 +37,13 @@ export class FamilyHistoryController {
     @CurrentUser() user: User,
   ) {
     return this.familyHistoryService.create(createFamilyHistoryDto, user);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @UseInterceptors(FileInterceptor("file"))
+  @Post("upload")
+  uploadFamilyDocument(@UploadedFile() file: Express.Multer.File) {
+    return this.familyHistoryService.uploadFamilyDocument(file);
   }
 
   @UseGuards(JwtAuthGuard)

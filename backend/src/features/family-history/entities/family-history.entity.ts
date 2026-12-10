@@ -45,6 +45,25 @@ export class FamilyHistory extends Model {
 
   @Column({
     type: DataType.STRING,
+    allowNull: true,
+    unique: "uq_family_histories_nik",
+  })
+  nik: string;
+
+  @Column({
+    type: DataType.STRING,
+    allowNull: true,
+  })
+  url: string;
+
+  @Column({
+    type: DataType.STRING,
+    allowNull: true,
+  })
+  file_path: string;
+
+  @Column({
+    type: DataType.STRING,
     allowNull: false,
   })
   gender: string;

@@ -7,6 +7,9 @@ const validRelationshipStatus = getRelationshipStatusEnums().map(
 
 export const updateFamilyHistorySchema = Joi.object({
   full_name: Joi.string().trim().optional(),
+  nik: Joi.string().trim().min(1).optional(),
+  url: Joi.string().uri().optional().allow(null, ""),
+  file_path: Joi.string().optional().allow(null, ""),
   gender: Joi.string().trim().optional(),
   birth_place: Joi.string().optional().allow(null, ""),
   birth_date: Joi.date().optional().allow(null, ""),
