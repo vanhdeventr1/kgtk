@@ -7,8 +7,11 @@ import {
   Post,
   Put,
   Query,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from "@nestjs/common";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { CurrentUser } from "src/cores/decorators/current-user.decorator";
 import { JwtAuthGuard } from "src/cores/guards/jwt-auth.guard";
 import { JoiValidationParamPipe } from "src/cores/validators/pipes/joi-validation-param.pipe";
@@ -34,6 +37,19 @@ export class PppkDocumentController {
     @CurrentUser() user: User,
   ) {
     return this.pppkDocumentService.create(createPppkDocumentDto, user);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @UseInterceptors(FileInterceptor("file"))
+  @Post("upload")
+  uploadDocument(@UploadedFile() file: Express.Multer.File) {
+    return this.pppkDocumentService.uploadDocument(file);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Get("admin")
+  findAllForAdmin(@CurrentUser() user: User) {
+    return this.pppkDocumentService.findAllForAdmin(user);
   }
 
   @UseGuards(JwtAuthGuard)
