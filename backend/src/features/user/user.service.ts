@@ -26,6 +26,7 @@ import { WorkAssignment } from "../work-assignment/entities/work-assignment.enti
 import { WorkUnit } from "../work-unit/entities/work-unit.entity";
 import UserRoleEnum from "./enums/user-role.enum";
 import { CreateAdminUserDto } from "./dto/create-admin-user.dto";
+import { UpdateAdminUserDto } from "./dto/update-admin-user.dto";
 import { UpdateUserDto } from "./dto/update-user.dto";
 import { User } from "./entities/user.entity";
 import { S3Helper } from "src/cores/helpers/s3.helper";
@@ -197,6 +198,30 @@ export class UserService {
     return this.response.success(target, 200, "Employee account status updated");
   }
 
+  async updateAdminUser(id: number, dto: UpdateAdminUserDto, currentUser: User) {
+    this.assertAdmin(currentUser);
+    const target = await this.userModel.findByPk(id);
+    if (!target || target.role !== UserRoleEnum.USER) {
+      throw new NotFoundException("Employee account not found");
+    }
+
+    const name = dto.name.trim();
+    const username = dto.username.trim();
+    const email = dto.email.trim();
+    const duplicate = await this.userModel.findOne({
+      where: {
+        id: { [Op.ne]: id },
+        [Op.or]: [{ username }, { email }],
+      },
+    });
+    if (duplicate) {
+      throw new ConflictException("Email or username is already in use");
+    }
+
+    await target.update({ name, username, email });
+    return this.response.success(target, 200, "Employee account updated");
+  }
+
   private async visibleApprovedHistory(
     model: any,
     entityType: string | null,
@@ -283,15 +308,21 @@ export class UserService {
   }
 
   async update(user: User, updateUserDto: UpdateUserDto) {
-    const transaction = await this.sequelize.transaction();
-    try {
-      await user.update(updateUserDto, { transaction });
-      await transaction.commit();
-      return this.response.success({ user }, 200, "Successfully updated user");
-    } catch (error) {
-      await transaction.rollback();
-      return this.response.fail(error, 400);
+    const name = updateUserDto.name.trim();
+    const username = updateUserDto.username.trim();
+    const email = updateUserDto.email.trim();
+    const duplicate = await this.userModel.findOne({
+      where: {
+        id: { [Op.ne]: user.id },
+        [Op.or]: [{ username }, { email }],
+      },
+    });
+    if (duplicate) {
+      throw new ConflictException("Email or username is already in use");
     }
+
+    await user.update({ name, username, email });
+    return this.response.success({ user }, 200, "Successfully updated user");
   }
 
   async updatePhotoProfile(user: User, file: Express.Multer.File) {
@@ -371,7 +402,11 @@ export class UserService {
     }
   }
 
-  async remove(user: User) {
+  async remove(user: User, currentUser: User) {
+    this.assertAdmin(currentUser);
+    if (user.role !== UserRoleEnum.USER) {
+      throw new NotFoundException("Employee account not found");
+    }
     await user.destroy();
     return this.response.success({}, 200, "Successfully delete user");
   }

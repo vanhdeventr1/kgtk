@@ -25,6 +25,8 @@ import { changePasswordSchema } from "./validations/requests/change-password.req
 import { JoiValidationPipe } from "src/cores/validators/pipes/joi-validation.pipe";
 import { ChangePasswordDto } from "./dto/change-password.dto";
 import { CreateAdminUserDto } from "./dto/create-admin-user.dto";
+import { UpdateAdminUserDto } from "./dto/update-admin-user.dto";
+import { updateAdminUserSchema } from "./validations/requests/update-admin-user.request";
 
 const createAdminUserSchema = Joi.object({
   name: Joi.string().trim().min(1).required(),
@@ -95,6 +97,16 @@ export class UserController {
     return this.userService.updatePhotoProfile(user, file);
   }
 
+  @UseInterceptors(FileInterceptor("file"))
+  @UseGuards(JwtAuthGuard)
+  @Post("image")
+  async uploadCurrentUserProfilePhoto(
+    @UploadedFile() file: Express.Multer.File,
+    @CurrentUser() user: User,
+  ) {
+    return this.userService.updatePhotoProfile(user, file);
+  }
+
   @UseGuards(JwtAuthGuard)
   @Put("change-password")
   async changePassword(
@@ -106,9 +118,19 @@ export class UserController {
   }
 
   @UseGuards(JwtAuthGuard)
+  @Put(":id")
+  updateAdminUser(
+    @Param("id", new JoiValidationParamPipe(userIdParamSchema)) user: User,
+    @Body(new JoiValidationPipe(updateAdminUserSchema)) dto: UpdateAdminUserDto,
+    @CurrentUser() currentUser: User,
+  ) {
+    return this.userService.updateAdminUser(user.id, dto, currentUser);
+  }
+
+  @UseGuards(JwtAuthGuard)
   @Put()
   update(
-    @Body(new JoiValidationParamPipe(updateUserSchema))
+    @Body(new JoiValidationPipe(updateUserSchema))
     updateUserDto: UpdateUserDto,
     @CurrentUser() user: User,
   ) {
@@ -120,7 +142,8 @@ export class UserController {
   async remove(
     @Param("id", new JoiValidationParamPipe(userIdParamSchema))
     user: User,
+    @CurrentUser() currentUser: User,
   ) {
-    return this.userService.remove(user);
+    return this.userService.remove(user, currentUser);
   }
 }
