@@ -77,6 +77,12 @@
                     <RouterLink :to="`/admin/users/${employee.id}`" class="rounded-lg border border-slate-200 p-2 text-slate-500 hover:border-blue-300 hover:text-blue-700" :aria-label="`Lihat profil ${employee.name}`" title="Lihat profil">
                       <Eye class="h-4 w-4" />
                     </RouterLink>
+                    <button type="button" class="rounded-lg border border-slate-200 p-2 text-slate-500 hover:border-blue-300 hover:text-blue-700" :disabled="busyUserId === employee.id" :aria-label="`Edit ${employee.name}`" title="Edit akun" @click="openEdit(employee)">
+                      <Pencil class="h-4 w-4" />
+                    </button>
+                    <button type="button" class="rounded-lg border border-slate-200 p-2 text-slate-500 hover:border-red-300 hover:text-red-600 disabled:opacity-50" :disabled="busyUserId === employee.id" :aria-label="`Hapus ${employee.name}`" title="Hapus akun" @click="requestDelete(employee)">
+                      <Trash2 class="h-4 w-4" />
+                    </button>
                     <button type="button" class="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:border-blue-300 hover:text-blue-700" :disabled="busyUserId === employee.id" @click="toggleStatus(employee)">
                       {{ busyUserId === employee.id ? '...' : employee.is_active ? 'Nonaktifkan' : 'Aktifkan' }}
                     </button>
@@ -117,15 +123,54 @@
         </form>
       </section>
     </div>
+
+    <div v-if="showEditModal" class="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-slate-950/40 p-3 sm:p-6" @click.self="closeEdit">
+      <section class="my-auto w-full max-w-lg rounded-2xl bg-white shadow-2xl">
+        <header class="flex items-start justify-between border-b border-slate-100 px-5 py-4">
+          <div><p class="text-xs font-semibold text-blue-700">Akun Pegawai</p><h2 class="mt-1 text-lg font-bold text-slate-900">Edit Data Akun</h2><p class="mt-1 text-xs text-slate-500">Hanya nama, username, dan email yang dapat diubah.</p></div>
+          <button type="button" class="rounded-lg p-2 text-slate-400 hover:bg-slate-100" aria-label="Tutup" @click="closeEdit"><X class="h-4 w-4" /></button>
+        </header>
+        <form class="space-y-4 p-5" @submit.prevent="submitEdit">
+          <label class="block space-y-1"><span class="text-sm font-medium text-slate-700">Nama <b class="text-red-500">*</b></span><input v-model.trim="editForm.name" required class="account-input" autocomplete="name" /></label>
+          <label class="block space-y-1"><span class="text-sm font-medium text-slate-700">Username <b class="text-red-500">*</b></span><input v-model.trim="editForm.username" required minlength="3" class="account-input" autocomplete="username" /></label>
+          <label class="block space-y-1"><span class="text-sm font-medium text-slate-700">Email <b class="text-red-500">*</b></span><input v-model.trim="editForm.email" required type="email" class="account-input" autocomplete="email" /></label>
+          <p v-if="error" role="alert" class="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{{ error }}</p>
+          <footer class="flex justify-end gap-2 border-t border-slate-100 pt-4">
+            <button type="button" class="rounded-lg border border-slate-200 px-4 py-2.5 text-sm text-slate-600" @click="closeEdit">Batal</button>
+            <button type="submit" :disabled="saving" class="rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60">{{ saving ? 'Menyimpan...' : 'Simpan Perubahan' }}</button>
+          </footer>
+        </form>
+      </section>
+    </div>
+
+    <div v-if="employeeToDelete" class="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/45 p-4" @click.self="cancelDelete">
+      <section role="alertdialog" aria-modal="true" aria-labelledby="delete-dialog-title" class="w-full max-w-md overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+        <header class="flex items-start gap-3 border-b border-slate-100 px-5 py-4">
+          <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-red-50 text-red-600"><Trash2 class="h-5 w-5" /></span>
+          <div class="min-w-0 flex-1"><h2 id="delete-dialog-title" class="text-base font-bold text-slate-900">Hapus akun pegawai?</h2><p class="mt-1 text-sm leading-5 text-slate-500">Akun ini tidak dapat digunakan lagi untuk login.</p></div>
+          <button type="button" class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100" aria-label="Tutup" :disabled="busyUserId === employeeToDelete.id" @click="cancelDelete"><X class="h-4 w-4" /></button>
+        </header>
+        <div class="space-y-3 px-5 py-4">
+          <div class="rounded-xl bg-slate-50 px-4 py-3"><p class="font-semibold text-slate-800">{{ employeeToDelete.name }}</p><p class="mt-0.5 text-sm text-slate-500">@{{ employeeToDelete.username }} · {{ employeeToDelete.email }}</p></div>
+          <p v-if="deleteError" role="alert" class="rounded-lg border border-red-100 bg-red-50 px-3 py-2 text-sm text-red-700">{{ deleteError }}</p>
+        </div>
+        <footer class="flex justify-end gap-2 border-t border-slate-100 bg-slate-50/70 px-5 py-4">
+          <button type="button" class="rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50" :disabled="busyUserId === employeeToDelete.id" @click="cancelDelete">Batal</button>
+          <button type="button" class="inline-flex items-center gap-2 rounded-lg bg-red-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-red-700 disabled:cursor-wait disabled:opacity-60" :disabled="busyUserId === employeeToDelete.id" @click="confirmDelete">
+            <Trash2 class="h-4 w-4" />{{ busyUserId === employeeToDelete.id ? 'Menghapus...' : 'Hapus akun' }}
+          </button>
+        </footer>
+      </section>
+    </div>
   </AdminLayout>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from "vue";
-import { Eye, Search, UserPlus, X } from "lucide-vue-next";
+import { Eye, Pencil, Search, Trash2, UserPlus, X } from "lucide-vue-next";
 import AdminLayout from "@/layout/adminlayout.vue";
 import { useAuth } from "@/composables/useAuth";
-import { createUser, getUsers, setUserActive } from "@/api/users.api";
+import { createUser, deleteUser, getUsers, setUserActive, updateUser } from "@/api/users.api";
 
 type EmployeeAccount = {
   id: number; name: string; email: string; username: string; is_active: boolean;
@@ -144,7 +189,12 @@ const selectedStatus = ref("all");
 const selectedWorkUnit = ref("all");
 const busyUserId = ref<number | null>(null);
 const showCreateModal = ref(false);
+const showEditModal = ref(false);
+const editingEmployee = ref<EmployeeAccount | null>(null);
+const employeeToDelete = ref<EmployeeAccount | null>(null);
+const deleteError = ref("");
 const form = reactive({ name: "", email: "", username: "", password: "", is_active: true });
+const editForm = reactive({ name: "", email: "", username: "" });
 
 const workUnitOptions = computed(() => {
   const units = new Map<number, string>();
@@ -186,6 +236,62 @@ const openCreate = () => {
 };
 
 const closeCreate = () => { showCreateModal.value = false; };
+
+const openEdit = (employee: EmployeeAccount) => {
+  editingEmployee.value = employee;
+  Object.assign(editForm, { name: employee.name, email: employee.email, username: employee.username });
+  error.value = "";
+  showEditModal.value = true;
+};
+
+const closeEdit = () => {
+  showEditModal.value = false;
+  editingEmployee.value = null;
+};
+
+const submitEdit = async () => {
+  if (!editingEmployee.value) return;
+  saving.value = true;
+  error.value = "";
+  try {
+    await updateUser(editingEmployee.value.id, { ...editForm });
+    closeEdit();
+    notice.value = "Nama, username, dan email pegawai berhasil diperbarui.";
+    await loadUsers();
+    window.setTimeout(() => (notice.value = ""), 4500);
+  } catch (cause: any) {
+    error.value = cause.response?.data?.message || "Gagal memperbarui akun pegawai.";
+  } finally {
+    saving.value = false;
+  }
+};
+
+const requestDelete = (employee: EmployeeAccount) => {
+  employeeToDelete.value = employee;
+  deleteError.value = "";
+};
+
+const cancelDelete = () => {
+  if (busyUserId.value !== employeeToDelete.value?.id) employeeToDelete.value = null;
+};
+
+const confirmDelete = async () => {
+  const employee = employeeToDelete.value;
+  if (!employee) return;
+  busyUserId.value = employee.id;
+  deleteError.value = "";
+  try {
+    await deleteUser(employee.id);
+    users.value = users.value.filter((user) => user.id !== employee.id);
+    employeeToDelete.value = null;
+    notice.value = "Akun pegawai berhasil dihapus.";
+    window.setTimeout(() => (notice.value = ""), 4500);
+  } catch (cause: any) {
+    deleteError.value = cause.response?.data?.message || "Gagal menghapus akun pegawai.";
+  } finally {
+    busyUserId.value = null;
+  }
+};
 
 const submitCreate = async () => {
   saving.value = true;
