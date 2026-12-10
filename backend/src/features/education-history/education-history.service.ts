@@ -75,6 +75,13 @@ export class EducationHistoryService {
       return this.response.fail("Education document file is required", 400);
     }
 
+    if (!["application/pdf", "image/jpeg"].includes(file.mimetype)) {
+      return this.response.fail("Education document must be a PDF or JPG file", 400);
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      return this.response.fail("Education document must not exceed 10 MB", 400);
+    }
+
     try {
       const s3Helper = new S3Helper();
       const uploadResult = await s3Helper.uploadFile(
@@ -178,26 +185,26 @@ export class EducationHistoryService {
     user: User,
   ) {
     this.assertOwner(educationHistory, user);
+    await this.approvalService.assertNotPending("EDUCATION_HISTORY", educationHistory.id);
 
     const transaction = await this.sequelize.transaction();
 
     try {
-      await educationHistory.update(updateEducationHistoryDto, {
-        transaction,
-      });
-      await transaction.commit();
-
-      await this.notifyAdmins(
-        educationHistory,
-        user,
-        "Education History Updated",
-        "memperbarui",
+      const snapshot = {
+        ...educationHistory.get({ plain: true }),
+        ...updateEducationHistoryDto,
+      } as Record<string, unknown>;
+      const approvalRequest = await this.approvalService.submitUpdate(
+        "EDUCATION_HISTORY", educationHistory.id, user,
+        educationHistory.get({ plain: true }) as Record<string, unknown>, snapshot, transaction,
       );
+      await transaction.commit();
+      await this.approvalService.notifyAdmins(approvalRequest, "education history");
 
       return this.response.success(
-        educationHistory,
-        200,
-        "Successfully update education history",
+        this.approvalService.getSubmissionResponseData(snapshot, approvalRequest),
+        202,
+        this.approvalService.getSubmissionResponseMessage(approvalRequest),
       );
     } catch (error) {
       console.error("[EducationHistory.update]", error);
@@ -208,6 +215,7 @@ export class EducationHistoryService {
 
   async remove(educationHistory: EducationHistory, user: User) {
     this.assertOwner(educationHistory, user);
+    await this.approvalService.assertNotPending("EDUCATION_HISTORY", educationHistory.id);
 
     const transaction = await this.sequelize.transaction();
 

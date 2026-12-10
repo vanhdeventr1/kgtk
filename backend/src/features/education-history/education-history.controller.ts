@@ -43,6 +43,13 @@ export class EducationHistoryController {
 
   @UseGuards(JwtAuthGuard)
   @UseInterceptors(FileInterceptor("file"))
+  @Post("upload")
+  uploadEducationDocumentBeforeCreate(@UploadedFile() file: Express.Multer.File) {
+    return this.educationHistoryService.uploadEducationDocument(file);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @UseInterceptors(FileInterceptor("file"))
   @Post(":id/upload")
   uploadEducationDocument(@UploadedFile() file: Express.Multer.File) {
     return this.educationHistoryService.uploadEducationDocument(file);
