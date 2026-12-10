@@ -41,6 +41,13 @@ export class WorkAssignmentController {
 
   @UseGuards(JwtAuthGuard)
   @UseInterceptors(FileInterceptor("file"))
+  @Post("upload")
+  uploadWorkAssignmentDocumentBeforeCreate(@UploadedFile() file: Express.Multer.File) {
+    return this.workAssignmentService.uploadWorkAssignmentDocumentBeforeCreate(file);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @UseInterceptors(FileInterceptor("file"))
   @Post(":id/upload")
   uploadWorkAssignmentDocument(
     @Param("id", new JoiValidationParamPipe(workAssignmentIdParamSchema))

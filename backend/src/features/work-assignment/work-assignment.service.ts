@@ -70,12 +70,41 @@ export class WorkAssignmentService {
     }
   }
 
+  async uploadWorkAssignmentDocumentBeforeCreate(file: Express.Multer.File) {
+    if (!file) {
+      return this.response.fail("Work assignment document is required", 400);
+    }
+
+    try {
+      const s3Helper = new S3Helper();
+      const uploadResult = await s3Helper.uploadFile(
+        file,
+        "work-assignment",
+        "public-read",
+      );
+      const fileUrl = new URL(uploadResult.Location);
+
+      return this.response.success(
+        { url: fileUrl.href, file_path: fileUrl.pathname.substring(1) },
+        200,
+        "Successfully upload work assignment document",
+      );
+    } catch (error) {
+      console.error(
+        "[WorkAssignment.uploadWorkAssignmentDocumentBeforeCreate]",
+        error,
+      );
+      return this.response.fail(error, 400);
+    }
+  }
+
   async uploadWorkAssignmentDocument(
     workAssignment: WorkAssignment,
     user: User,
     file: Express.Multer.File,
   ) {
     this.assertOwner(workAssignment, user);
+    await this.approvalService.assertNotPending("WORK_ASSIGNMENT", workAssignment.id);
 
     if (!file) {
       return this.response.fail("Work assignment document is required", 400);
@@ -222,24 +251,26 @@ export class WorkAssignmentService {
     user: User,
   ) {
     this.assertOwner(workAssignment, user);
+    await this.approvalService.assertNotPending("WORK_ASSIGNMENT", workAssignment.id);
 
     const transaction = await this.sequelize.transaction();
 
     try {
-      await workAssignment.update(updateWorkAssignmentDto, { transaction });
-      await transaction.commit();
-
-      await this.notifyAdmins(
-        workAssignment,
-        user,
-        "Work Assignment Updated",
-        "memperbarui",
+      const snapshot = {
+        ...workAssignment.get({ plain: true }),
+        ...updateWorkAssignmentDto,
+      } as Record<string, unknown>;
+      const approvalRequest = await this.approvalService.submitUpdate(
+        "WORK_ASSIGNMENT", workAssignment.id, user,
+        workAssignment.get({ plain: true }) as Record<string, unknown>, snapshot, transaction,
       );
+      await transaction.commit();
+      await this.approvalService.notifyAdmins(approvalRequest, "work assignment");
 
       return this.response.success(
-        workAssignment,
-        200,
-        "Successfully update work assignment",
+        this.approvalService.getSubmissionResponseData(snapshot, approvalRequest),
+        202,
+        this.approvalService.getSubmissionResponseMessage(approvalRequest),
       );
     } catch (error) {
       console.error("[WorkAssignment.update]", error);
@@ -250,6 +281,7 @@ export class WorkAssignmentService {
 
   async remove(workAssignment: WorkAssignment, user: User) {
     this.assertOwner(workAssignment, user);
+    await this.approvalService.assertNotPending("WORK_ASSIGNMENT", workAssignment.id);
 
     const transaction = await this.sequelize.transaction();
 
