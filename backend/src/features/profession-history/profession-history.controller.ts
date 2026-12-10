@@ -46,6 +46,13 @@ export class ProfessionHistoryController {
 
   @UseGuards(JwtAuthGuard)
   @UseInterceptors(FileInterceptor("file"))
+  @Post("upload")
+  uploadProfessionDocumentBeforeCreate(@UploadedFile() file: Express.Multer.File) {
+    return this.professionHistoryService.uploadProfessionDocument(file);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @UseInterceptors(FileInterceptor("file"))
   @Post(":id/upload")
   uploadProfessionDocument(@UploadedFile() file: Express.Multer.File) {
     return this.professionHistoryService.uploadProfessionDocument(file);

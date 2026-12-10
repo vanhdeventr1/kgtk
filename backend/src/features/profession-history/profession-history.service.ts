@@ -178,26 +178,26 @@ export class ProfessionHistoryService {
     user: User,
   ) {
     this.assertOwner(professionHistory, user);
+    await this.approvalService.assertNotPending("PROFESSION_HISTORY", professionHistory.id);
 
     const transaction = await this.sequelize.transaction();
 
     try {
-      await professionHistory.update(updateProfessionHistoryDto, {
-        transaction,
-      });
-      await transaction.commit();
-
-      await this.notifyAdmins(
-        professionHistory,
-        user,
-        "Profession History Updated",
-        "memperbarui",
+      const snapshot = {
+        ...professionHistory.get({ plain: true }),
+        ...updateProfessionHistoryDto,
+      } as Record<string, unknown>;
+      const approvalRequest = await this.approvalService.submitUpdate(
+        "PROFESSION_HISTORY", professionHistory.id, user,
+        professionHistory.get({ plain: true }) as Record<string, unknown>, snapshot, transaction,
       );
+      await transaction.commit();
+      await this.approvalService.notifyAdmins(approvalRequest, "profession history");
 
       return this.response.success(
-        professionHistory,
-        200,
-        "Successfully update profession history",
+        this.approvalService.getSubmissionResponseData(snapshot, approvalRequest),
+        202,
+        this.approvalService.getSubmissionResponseMessage(approvalRequest),
       );
     } catch (error) {
       console.error("[ProfessionHistory.update]", error);
@@ -208,6 +208,7 @@ export class ProfessionHistoryService {
 
   async remove(professionHistory: ProfessionHistory, user: User) {
     this.assertOwner(professionHistory, user);
+    await this.approvalService.assertNotPending("PROFESSION_HISTORY", professionHistory.id);
 
     const transaction = await this.sequelize.transaction();
 
