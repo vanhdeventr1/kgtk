@@ -46,6 +46,13 @@ export class AchievementHistoryController {
 
   @UseGuards(JwtAuthGuard)
   @UseInterceptors(FileInterceptor("file"))
+  @Post("upload")
+  uploadAchievementDocumentBeforeCreate(@UploadedFile() file: Express.Multer.File) {
+    return this.achievementHistoryService.uploadAchievementDocument(file);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @UseInterceptors(FileInterceptor("file"))
   @Post(":id/upload")
   uploadAchievementDocument(@UploadedFile() file: Express.Multer.File) {
     return this.achievementHistoryService.uploadAchievementDocument(file);

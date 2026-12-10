@@ -178,26 +178,26 @@ export class AchievementHistoryService {
     user: User,
   ) {
     this.assertOwner(achievementHistory, user);
+    await this.approvalService.assertNotPending("ACHIEVEMENT_HISTORY", achievementHistory.id);
 
     const transaction = await this.sequelize.transaction();
 
     try {
-      await achievementHistory.update(updateAchievementHistoryDto, {
-        transaction,
-      });
-      await transaction.commit();
-
-      await this.notifyAdmins(
-        achievementHistory,
-        user,
-        "Achievement History Updated",
-        "memperbarui",
+      const snapshot = {
+        ...achievementHistory.get({ plain: true }),
+        ...updateAchievementHistoryDto,
+      } as Record<string, unknown>;
+      const approvalRequest = await this.approvalService.submitUpdate(
+        "ACHIEVEMENT_HISTORY", achievementHistory.id, user,
+        achievementHistory.get({ plain: true }) as Record<string, unknown>, snapshot, transaction,
       );
+      await transaction.commit();
+      await this.approvalService.notifyAdmins(approvalRequest, "achievement history");
 
       return this.response.success(
-        achievementHistory,
-        200,
-        "Successfully update achievement history",
+        this.approvalService.getSubmissionResponseData(snapshot, approvalRequest),
+        202,
+        this.approvalService.getSubmissionResponseMessage(approvalRequest),
       );
     } catch (error) {
       console.error("[AchievementHistory.update]", error);
@@ -208,6 +208,7 @@ export class AchievementHistoryService {
 
   async remove(achievementHistory: AchievementHistory, user: User) {
     this.assertOwner(achievementHistory, user);
+    await this.approvalService.assertNotPending("ACHIEVEMENT_HISTORY", achievementHistory.id);
 
     const transaction = await this.sequelize.transaction();
 
