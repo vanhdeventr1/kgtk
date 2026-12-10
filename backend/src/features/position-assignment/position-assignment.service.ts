@@ -70,12 +70,44 @@ export class PositionAssignmentService {
     }
   }
 
+  async uploadPositionAssignmentDocumentBeforeCreate(file: Express.Multer.File) {
+    if (!file) {
+      return this.response.fail(
+        "Position assignment document is required",
+        400,
+      );
+    }
+
+    try {
+      const s3Helper = new S3Helper();
+      const uploadResult = await s3Helper.uploadFile(
+        file,
+        "position-assignment",
+        "public-read",
+      );
+      const fileUrl = new URL(uploadResult.Location);
+
+      return this.response.success(
+        { url: fileUrl.href, file_path: fileUrl.pathname.substring(1) },
+        200,
+        "Successfully upload position assignment document",
+      );
+    } catch (error) {
+      console.error(
+        "[PositionAssignment.uploadPositionAssignmentDocumentBeforeCreate]",
+        error,
+      );
+      return this.response.fail(error, 400);
+    }
+  }
+
   async uploadPositionAssignmentDocument(
     positionAssignment: PositionAssignment,
     user: User,
     file: Express.Multer.File,
   ) {
     this.assertOwner(positionAssignment, user);
+    await this.approvalService.assertNotPending("POSITION_ASSIGNMENT", positionAssignment.id);
 
     if (!file) {
       return this.response.fail(
@@ -234,26 +266,26 @@ export class PositionAssignmentService {
     user: User,
   ) {
     this.assertOwner(positionAssignment, user);
+    await this.approvalService.assertNotPending("POSITION_ASSIGNMENT", positionAssignment.id);
 
     const transaction = await this.sequelize.transaction();
 
     try {
-      await positionAssignment.update(updatePositionAssignmentDto, {
-        transaction,
-      });
-      await transaction.commit();
-
-      await this.notifyAdmins(
-        positionAssignment,
-        user,
-        "Position Assignment Updated",
-        "memperbarui",
+      const snapshot = {
+        ...positionAssignment.get({ plain: true }),
+        ...updatePositionAssignmentDto,
+      } as Record<string, unknown>;
+      const approvalRequest = await this.approvalService.submitUpdate(
+        "POSITION_ASSIGNMENT", positionAssignment.id, user,
+        positionAssignment.get({ plain: true }) as Record<string, unknown>, snapshot, transaction,
       );
+      await transaction.commit();
+      await this.approvalService.notifyAdmins(approvalRequest, "position assignment");
 
       return this.response.success(
-        positionAssignment,
-        200,
-        "Successfully update position assignment",
+        this.approvalService.getSubmissionResponseData(snapshot, approvalRequest),
+        202,
+        this.approvalService.getSubmissionResponseMessage(approvalRequest),
       );
     } catch (error) {
       console.error("[PositionAssignment.update]", error);
@@ -264,6 +296,7 @@ export class PositionAssignmentService {
 
   async remove(positionAssignment: PositionAssignment, user: User) {
     this.assertOwner(positionAssignment, user);
+    await this.approvalService.assertNotPending("POSITION_ASSIGNMENT", positionAssignment.id);
 
     const transaction = await this.sequelize.transaction();
 

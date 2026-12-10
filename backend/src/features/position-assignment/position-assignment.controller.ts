@@ -46,6 +46,13 @@ export class PositionAssignmentController {
 
   @UseGuards(JwtAuthGuard)
   @UseInterceptors(FileInterceptor("file"))
+  @Post("upload")
+  uploadPositionAssignmentDocumentBeforeCreate(@UploadedFile() file: Express.Multer.File) {
+    return this.positionAssignmentService.uploadPositionAssignmentDocumentBeforeCreate(file);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @UseInterceptors(FileInterceptor("file"))
   @Post(":id/upload")
   uploadPositionAssignmentDocument(
     @Param("id", new JoiValidationParamPipe(positionAssignmentIdParamSchema))
