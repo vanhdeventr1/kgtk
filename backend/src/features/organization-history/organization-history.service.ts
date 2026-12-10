@@ -75,12 +75,41 @@ export class OrganizationHistoryService {
     }
   }
 
+  async uploadOrganizationDocumentBeforeCreate(file: Express.Multer.File) {
+    if (!file) {
+      return this.response.fail("Organization document file is required", 400);
+    }
+
+    try {
+      const s3Helper = new S3Helper();
+      const uploadResult = await s3Helper.uploadFile(
+        file,
+        "organization-history",
+        "public-read",
+      );
+      const fileUrl = new URL(uploadResult.Location);
+
+      return this.response.success(
+        { url: fileUrl.href, file_path: fileUrl.pathname.substring(1) },
+        200,
+        "Successfully upload organization document",
+      );
+    } catch (error) {
+      console.error(
+        "[OrganizationHistory.uploadOrganizationDocumentBeforeCreate]",
+        error,
+      );
+      return this.response.fail(error, 400);
+    }
+  }
+
   async uploadOrganizationDocument(
     organizationHistory: OrganizationHistory,
     user: User,
     file: Express.Multer.File,
   ) {
     this.assertOwner(organizationHistory, user);
+    await this.approvalService.assertNotPending("ORGANIZATION_HISTORY", organizationHistory.id);
 
     if (!file) {
       return this.response.fail("Organization document file is required", 400);
@@ -230,6 +259,7 @@ export class OrganizationHistoryService {
     user: User,
   ) {
     this.assertOwner(organizationHistory, user);
+    await this.approvalService.assertNotPending("ORGANIZATION_HISTORY", organizationHistory.id);
 
     // Compare against the saved dates when only one of them is sent.
     // Outside try/catch so the message reaches the client.
@@ -247,22 +277,21 @@ export class OrganizationHistoryService {
     const transaction = await this.sequelize.transaction();
 
     try {
-      await organizationHistory.update(updateOrganizationHistoryDto, {
-        transaction,
-      });
-      await transaction.commit();
-
-      await this.notifyAdmins(
-        organizationHistory,
-        user,
-        "Organization History Updated",
-        "memperbarui",
+      const snapshot = {
+        ...organizationHistory.get({ plain: true }),
+        ...updateOrganizationHistoryDto,
+      } as Record<string, unknown>;
+      const approvalRequest = await this.approvalService.submitUpdate(
+        "ORGANIZATION_HISTORY", organizationHistory.id, user,
+        organizationHistory.get({ plain: true }) as Record<string, unknown>, snapshot, transaction,
       );
+      await transaction.commit();
+      await this.approvalService.notifyAdmins(approvalRequest, "organization history");
 
       return this.response.success(
-        organizationHistory,
-        200,
-        "Successfully update organization history",
+        this.approvalService.getSubmissionResponseData(snapshot, approvalRequest),
+        202,
+        this.approvalService.getSubmissionResponseMessage(approvalRequest),
       );
     } catch (error) {
       console.error("[OrganizationHistory.update]", error);
@@ -273,6 +302,7 @@ export class OrganizationHistoryService {
 
   async remove(organizationHistory: OrganizationHistory, user: User) {
     this.assertOwner(organizationHistory, user);
+    await this.approvalService.assertNotPending("ORGANIZATION_HISTORY", organizationHistory.id);
 
     const transaction = await this.sequelize.transaction();
 

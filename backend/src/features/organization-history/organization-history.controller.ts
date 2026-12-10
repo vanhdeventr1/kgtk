@@ -46,6 +46,13 @@ export class OrganizationHistoryController {
 
   @UseGuards(JwtAuthGuard)
   @UseInterceptors(FileInterceptor("file"))
+  @Post("upload")
+  uploadOrganizationDocumentBeforeCreate(@UploadedFile() file: Express.Multer.File) {
+    return this.organizationHistoryService.uploadOrganizationDocumentBeforeCreate(file);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @UseInterceptors(FileInterceptor("file"))
   @Post(":id/upload")
   uploadOrganizationDocument(
     @Param("id", new JoiValidationParamPipe(organizationHistoryIdParamSchema))
