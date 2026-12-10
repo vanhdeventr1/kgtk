@@ -25,12 +25,11 @@ export class CreatePeriodicPerformanceHistoryDto {
   assessment_period_type: number;
   period_start_date: string;
   period_end_date: string;
-  agency_name: string;
-
-  employee_name: string;
-  employee_nip: string;
-  rank_type: RankType;
-  employee_position: string;
+  agency_name?: string;
+  employee_name?: string;
+  employee_nip?: string;
+  rank_type?: RankType;
+  employee_position?: string;
 
   organization_performance_rating: FinalPerformanceRating;
   distribution_pattern?: string | null;
