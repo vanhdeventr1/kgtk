@@ -15,12 +15,29 @@
         <span class="rounded-md bg-white px-2.5 py-1 text-[10px] font-semibold text-blue-700 shadow-sm">Admin HRD</span>
         <span class="px-2.5 py-1 text-[10px] text-slate-500">Pegawai ASN</span>
       </div>
-      <button type="button" class="relative rounded-lg border border-slate-200 p-2 text-slate-500" aria-label="Notifikasi demo">
-        <Bell class="h-3.5 w-3.5" />
-        <span class="absolute -right-1 -top-1 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-amber-400 text-[8px] font-bold text-white">1</span>
-      </button>
+      <div class="relative" @keydown.esc="notificationOpen = false">
+        <button type="button" class="relative rounded-lg border border-slate-200 p-2 text-slate-500 transition hover:bg-slate-50 hover:text-blue-700" aria-label="Buka notifikasi" :aria-expanded="notificationOpen" @click="toggleNotifications">
+          <Bell class="h-3.5 w-3.5" />
+          <span v-if="unreadCount" class="absolute -right-1 -top-1 flex min-h-4 min-w-4 items-center justify-center rounded-full bg-amber-400 px-1 text-[8px] font-bold text-white">{{ unreadCount > 99 ? '99+' : unreadCount }}</span>
+        </button>
+        <section v-if="notificationOpen" class="absolute right-0 top-full z-50 mt-2 w-[min(24rem,calc(100vw-1.5rem))] overflow-hidden rounded-xl border border-slate-200 bg-white text-slate-800 shadow-xl">
+          <header class="flex items-center justify-between border-b border-slate-100 px-4 py-3">
+            <div><h2 class="text-sm font-bold">Notifikasi</h2><p class="mt-0.5 text-[11px] text-slate-500">{{ unreadCount }} belum dibaca</p></div>
+            <button v-if="unreadCount" type="button" class="text-[11px] font-semibold text-blue-700 hover:text-blue-900" @click="markAllRead">Tandai semua dibaca</button>
+          </header>
+          <div v-if="notificationsLoading" class="px-4 py-8 text-center text-xs text-slate-500">Memuat notifikasi...</div>
+          <div v-else-if="adminNotifications.length" class="max-h-[min(26rem,65vh)] overflow-y-auto">
+            <button v-for="item in adminNotifications" :key="item.id" type="button" class="flex w-full gap-3 border-b border-slate-100 px-4 py-3 text-left transition last:border-0 hover:bg-blue-50/70" :class="item.read_at ? 'bg-white' : 'bg-blue-50/40'" @click="openNotification(item)">
+              <span class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full" :class="item.read_at ? 'bg-slate-100 text-slate-500' : 'bg-blue-100 text-blue-700'"><Bell class="h-4 w-4" /></span>
+              <span class="min-w-0 flex-1"><span class="flex items-center justify-between gap-2"><span class="truncate text-xs font-semibold">{{ notificationTitle(item) }}</span><span v-if="!item.read_at" class="h-2 w-2 shrink-0 rounded-full bg-blue-600"></span></span><span class="mt-1 block text-xs leading-5 text-slate-600">{{ item.message }}</span><span class="mt-1 block text-[10px] text-slate-400">{{ formatNotificationDate(item.created_at) }} · Buka verifikasi</span></span>
+            </button>
+          </div>
+          <div v-else class="px-4 py-8 text-center text-xs text-slate-500">Belum ada notifikasi.</div>
+          <footer class="border-t border-slate-100 bg-slate-50 px-4 py-2.5"><button type="button" class="w-full text-center text-xs font-semibold text-blue-700 hover:text-blue-900" @click="goToApprovals">Lihat Verifikasi Perubahan</button></footer>
+        </section>
+      </div>
       <div class="flex items-center gap-2 border-l border-slate-200 pl-2.5">
-        <span class="flex h-7 w-7 items-center justify-center rounded-full bg-blue-600 text-[9px] font-bold text-white">{{ initials }}</span>
+        <span class="flex h-7 w-7 items-center justify-center overflow-hidden rounded-full bg-blue-600 text-[9px] font-bold text-white"><img v-if="profilePhotoUrl" :src="profilePhotoUrl" alt="" class="h-full w-full object-cover" /><template v-else>{{ initials }}</template></span>
         <div class="hidden leading-tight md:block">
           <p class="text-[10px] font-bold text-slate-800">{{ userName }}</p>
           <p class="mt-0.5 text-[9px] text-slate-400">KGTK Prov. Kepri</p>
@@ -36,12 +53,18 @@
 <script setup>
 import { Bell, LogOut, Menu } from "lucide-vue-next";
 import { computed, onMounted, onUnmounted, ref } from "vue";
+import { useRouter } from "vue-router";
+import { useAuth } from "@/composables/useAuth";
+import { getNotifications, markAllNotificationsAsRead, markNotificationAsRead } from "@/api/notification.api";
 
 const props = defineProps({
   userName: { type: String, default: "Admin HRD" },
 });
 
 defineEmits(["logout", "toggle-menu"]);
+const router = useRouter();
+const { user } = useAuth();
+const profilePhotoUrl = computed(() => user.value?.url || "");
 
 const initials = computed(() =>
   props.userName
@@ -54,7 +77,17 @@ const initials = computed(() =>
 
 const currentTime = ref("");
 const currentDate = ref("");
+const notifications = ref([]);
+const notificationOpen = ref(false);
+const notificationsLoading = ref(false);
+const adminNotifications = computed(() => notifications.value.filter((item) => ![
+  "APPROVAL_DECISION",
+  "PERFORMANCE_HISTORY",
+  "PERIODIC_PERFORMANCE_HISTORY",
+].includes(item.type)));
+const unreadCount = computed(() => adminNotifications.value.filter((item) => !item.read_at).length);
 let timer;
+let notificationTimer;
 
 const updateDateTime = () => {
   const now = new Date();
@@ -71,12 +104,62 @@ const updateDateTime = () => {
   });
 };
 
+const loadNotifications = async () => {
+  notificationsLoading.value = true;
+  try {
+    const response = await getNotifications({ limit: 100, page: 1, order_by: "created_at", direction: "DESC" });
+    notifications.value = response.data?.data?.notifications ?? [];
+  } catch (error) {
+    console.error("Failed to load admin notifications", error);
+  } finally {
+    notificationsLoading.value = false;
+  }
+};
+
+const toggleNotifications = async () => {
+  notificationOpen.value = !notificationOpen.value;
+  if (notificationOpen.value) await loadNotifications();
+};
+
+const notificationTitle = (item) => item.type === "APPROVAL_REQUEST" ? "Pengajuan baru menunggu persetujuan" : "Pembaruan data pegawai";
+const formatNotificationDate = (value) => value ? new Date(value).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" }) : "";
+
+const goToApprovals = () => {
+  notificationOpen.value = false;
+  router.push("/admin/approvals");
+};
+
+const openNotification = async (item) => {
+  if (!item.read_at) {
+    try {
+      await markNotificationAsRead(item.id);
+      item.read_at = new Date().toISOString();
+    } catch (error) {
+      console.error("Failed to mark notification as read", error);
+    }
+  }
+  goToApprovals();
+};
+
+const markAllRead = async () => {
+  try {
+    await markAllNotificationsAsRead();
+    const readAt = new Date().toISOString();
+    notifications.value.forEach((item) => { item.read_at = item.read_at || readAt; });
+  } catch (error) {
+    console.error("Failed to mark admin notifications as read", error);
+  }
+};
+
 onMounted(() => {
   updateDateTime();
+  loadNotifications();
   timer = setInterval(updateDateTime, 30000);
+  notificationTimer = setInterval(loadNotifications, 60000);
 });
 
 onUnmounted(() => {
   if (timer) clearInterval(timer);
+  if (notificationTimer) clearInterval(notificationTimer);
 });
 </script>

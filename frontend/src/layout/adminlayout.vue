@@ -67,6 +67,9 @@ const selectMenu = (menu) => {
     verifikasi: "/admin/approvals",
     pegawai: "/admin/users",
     "kinerja-tahunan": "/admin/performance-history",
+    "kinerja-periodik": "/admin/periodic-performance-history",
+    "arsip-pppk": "/admin/pppk-archives",
+    pengaturan: "/settings",
   };
   if (menuRoutes[menu]) router.push(menuRoutes[menu]);
   emit("select-menu", menu);

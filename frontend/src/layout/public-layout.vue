@@ -31,6 +31,7 @@ const activeMenu = computed(() => selectedMenu.value);
 const menuRoutes: Record<string, string> = {
   dashboard: "/public/dashboard",
   submissions: "/public/submissions",
+  settings: "/settings",
   employee: "/public/employee",
   family: "/public/family",
   education: "/public/education",

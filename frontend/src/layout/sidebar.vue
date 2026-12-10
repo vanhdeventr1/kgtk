@@ -9,7 +9,9 @@
     <!-- Bagian Atas: Logo & Menu -->
     <div class="flex flex-col flex-1 overflow-y-auto">
       <!-- Brand / Header -->
-      <div class="flex items-center gap-2.5 px-3 py-3 border-b border-slate-100">
+      <div
+        class="flex items-center gap-2.5 px-3 py-3 border-b border-slate-100"
+      >
         <div
           class="flex items-center justify-center w-8 h-8 rounded-full bg-blue-600 text-white shrink-0 shadow-sm"
         >
@@ -35,9 +37,7 @@
         </div>
 
         <div v-if="!isCollapsed" class="flex flex-col overflow-hidden">
-          <span
-            class="truncate text-sm font-bold leading-tight text-slate-800"
-          >
+          <span class="truncate text-sm font-bold leading-tight text-slate-800">
             RuangASN
           </span>
           <span class="truncate text-[10px] text-slate-500">
@@ -56,7 +56,10 @@
         <button
           v-for="item in menuItems"
           :key="item.id"
-          @click="$emit('select-menu', item.id); $emit('close-mobile')"
+          @click="
+            $emit('select-menu', item.id);
+            $emit('close-mobile');
+          "
           :class="[
             'w-full flex items-center justify-between rounded-lg px-2.5 py-2.5 text-xs font-medium transition-colors',
             activeMenu === item.id
@@ -75,7 +78,15 @@
             />
             <span v-if="!isCollapsed" class="truncate">{{ item.label }}</span>
           </div>
-          <span v-if="!isCollapsed && item.badge" class="rounded-full px-1.5 py-0.5 text-[10px] font-semibold" :class="item.badgeColor === 'amber' ? 'bg-amber-100 text-amber-700' : 'bg-blue-50 text-blue-600'">
+          <span
+            v-if="!isCollapsed && item.badge"
+            class="rounded-full px-1.5 py-0.5 text-[10px] font-semibold"
+            :class="
+              item.badgeColor === 'amber'
+                ? 'bg-amber-100 text-amber-700'
+                : 'bg-blue-50 text-blue-600'
+            "
+          >
             {{ item.badge }}
           </span>
         </button>
@@ -100,13 +111,21 @@
             <div
               class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-600 text-[10px] font-bold text-white"
             >
-              {{ initials }}
+              <img
+                v-if="profilePhotoUrl"
+                :src="profilePhotoUrl"
+                alt=""
+                class="h-full w-full rounded-full object-cover"
+              />
+              <span v-else>{{ initials }}</span>
             </div>
             <div class="flex flex-col overflow-hidden">
               <span class="truncate text-[11px] font-bold text-slate-800">
                 {{ displayName }}
               </span>
-              <span class="text-[8px] text-slate-500 truncate">Admin HRD · KGTK</span>
+              <span class="text-[8px] text-slate-500 truncate">
+                Admin HRD · KGTK
+              </span>
             </div>
           </div>
 
@@ -118,7 +137,6 @@
             <LogOut class="w-4 h-4" />
           </button>
         </div>
-
       </div>
 
       <!-- Tombol Collapse Sidebar -->
@@ -139,8 +157,10 @@
 </template>
 
 <script setup>
+import { useAuth } from "@/composables/useAuth";
 import {
   Activity,
+  Archive,
   Briefcase,
   ChevronLeft,
   ClipboardList,
@@ -148,6 +168,7 @@ import {
   History,
   LayoutGrid,
   LogOut,
+  Settings,
   Users,
 } from "lucide-vue-next";
 import { computed } from "vue";
@@ -181,6 +202,8 @@ const initials = computed(() =>
     .map((part) => part[0]?.toUpperCase())
     .join(""),
 );
+const { user } = useAuth();
+const profilePhotoUrl = computed(() => user.value?.url || "");
 
 const menuItems = [
   { id: "dashboard", label: "Dashboard", icon: LayoutGrid },
@@ -201,6 +224,8 @@ const menuItems = [
   },
   { id: "kinerja-tahunan", label: "Kinerja Tahunan", icon: ClipboardList },
   { id: "kinerja-periodik", label: "Kinerja Periodik", icon: Activity },
+  { id: "arsip-pppk", label: "Arsip PPPK", icon: Archive },
   { id: "log", label: "Log Aktivitas", icon: History },
+  { id: "pengaturan", label: "Pengaturan", icon: Settings },
 ];
 </script>

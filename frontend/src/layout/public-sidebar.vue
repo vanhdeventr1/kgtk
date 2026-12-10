@@ -137,7 +137,8 @@
             <div
               class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-600 text-[10px] font-bold text-white"
             >
-              {{ initials }}
+              <img v-if="profilePhotoUrl" :src="profilePhotoUrl" alt="" class="h-full w-full rounded-full object-cover" />
+              <span v-else>{{ initials }}</span>
             </div>
             <div class="flex flex-col overflow-hidden">
               <span class="truncate text-[11px] font-bold text-slate-800">
@@ -201,11 +202,13 @@ import {
   GraduationCap,
   LayoutDashboard,
   LogOut,
+  Settings,
   UserRound,
   UsersRound,
   X,
 } from "lucide-vue-next";
 import { computed } from "vue";
+import { useAuth } from "@/composables/useAuth";
 
 const props = withDefaults(
   defineProps<{
@@ -234,10 +237,13 @@ const initials = computed(() =>
     .map((part) => part[0]?.toUpperCase())
     .join(""),
 );
+const { user } = useAuth();
+const profilePhotoUrl = computed(() => user.value?.url || "");
 
 const primaryItems = [
   { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
   { id: "submissions", label: "Pengajuan Saya", icon: FileClock, badge: 1 },
+  { id: "settings", label: "Pengaturan", icon: Settings },
 ];
 
 const historyItems = [
