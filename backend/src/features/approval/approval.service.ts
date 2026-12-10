@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   Inject,
@@ -13,6 +14,14 @@ import { Sequelize } from "sequelize-typescript";
 import { ResponseHelper } from "src/cores/helpers/response.helper";
 import { User } from "src/features/user/entities/user.entity";
 import UserRoleEnum from "src/features/user/enums/user-role.enum";
+import { AchievementHistory } from "src/features/achievement-history/entities/achievement-history.entity";
+import { CertificateHistory } from "src/features/certificate-history/entities/certificate-history.entity";
+import { EducationHistory } from "src/features/education-history/entities/education-history.entity";
+import { FamilyHistory } from "src/features/family-history/entities/family-history.entity";
+import { OrganizationHistory } from "src/features/organization-history/entities/organization-history.entity";
+import { PositionAssignment } from "src/features/position-assignment/entities/position-assignment.entity";
+import { ProfessionHistory } from "src/features/profession-history/entities/profession-history.entity";
+import { WorkAssignment } from "src/features/work-assignment/entities/work-assignment.entity";
 import { ApprovalRequest } from "./entities/approval-request.entity";
 import { ApprovalStatus } from "./enums/approval-status.enum";
 
@@ -82,6 +91,48 @@ export class ApprovalService {
     );
   }
 
+  async submitUpdate(
+    entityType: string,
+    entityId: number,
+    user: User,
+    oldSnapshot: Record<string, unknown>,
+    changes: Record<string, unknown>,
+    transaction: Transaction,
+  ) {
+    const requestData = {
+      submitted_by: user.id,
+      status: ApprovalStatus.PENDING,
+      record_snapshot: {
+        __approval_action: "UPDATE",
+        __old_data: oldSnapshot,
+        __new_data: changes,
+      },
+      note: null,
+      reviewed_by: null,
+      reviewed_at: null,
+    };
+    const existingRequest = await this.approvalModel.findOne({
+      where: { entity_type: entityType, entity_id: entityId },
+      transaction,
+    });
+
+    if (existingRequest) {
+      if (existingRequest.status === ApprovalStatus.PENDING) {
+        throw new ConflictException(
+          "Pengajuan data ini masih menunggu persetujuan admin. Silakan tunggu keputusan admin.",
+        );
+      }
+
+      await existingRequest.update(requestData, { transaction });
+      return existingRequest;
+    }
+
+    return this.approvalModel.create(
+      { entity_type: entityType, entity_id: entityId, ...requestData },
+      { transaction },
+    );
+  }
+
   getSubmissionResponseData(record: any, request: ApprovalRequest) {
     const recordData = record?.get ? record.get({ plain: true }) : record;
     return {
@@ -104,6 +155,8 @@ export class ApprovalService {
   async notifyAdmins(request: ApprovalRequest, recordName: string) {
     if (request.status !== ApprovalStatus.PENDING) return;
     const entityLabel = this.getEntityLabel(request.entity_type) || recordName;
+    const snapshot = this.parseSnapshot(request.record_snapshot) as any;
+    const isUpdate = snapshot?.__approval_action === "UPDATE";
 
     try {
       const admins = await this.userModel.findAll({
@@ -121,13 +174,33 @@ export class ApprovalService {
               entity_id: request.entity_id,
             },
             notified_user_id: admin.id,
-            message: `Pengajuan ${entityLabel} baru menunggu persetujuan admin.`,
-            title: "Pengajuan baru menunggu persetujuan",
+            message: isUpdate
+              ? `Perubahan ${entityLabel} menunggu persetujuan admin.`
+              : `Pengajuan ${entityLabel} baru menunggu persetujuan admin.`,
+            title: isUpdate
+              ? "Perubahan data menunggu persetujuan"
+              : "Pengajuan baru menunggu persetujuan",
           }),
         ),
       );
     } catch (error) {
       console.error("[ApprovalService.notifyAdmins]", error);
+    }
+  }
+
+  async assertNotPending(entityType: string, entityId: number) {
+    const pendingRequest = await this.approvalModel.findOne({
+      where: {
+        entity_type: entityType,
+        entity_id: entityId,
+        status: ApprovalStatus.PENDING,
+      },
+    });
+
+    if (pendingRequest) {
+      throw new ConflictException(
+        "Pengajuan data ini masih menunggu persetujuan admin. Anda belum dapat mengubah atau menghapusnya. Silakan tunggu keputusan admin.",
+      );
     }
   }
 
@@ -161,12 +234,16 @@ export class ApprovalService {
       const previousApproved = related.find(
         (entry) => entry.id !== request.id && entry.status === ApprovalStatus.APPROVED,
       );
+      const snapshot = this.parseSnapshot(request.record_snapshot) as any;
+      const isUpdate = previousApproved || snapshot?.__approval_action === "UPDATE";
       return {
         ...request.get({ plain: true }),
         submitter: request.submitter?.get({ plain: true }) ?? null,
-        action: previousApproved ? "UPDATE" : "CREATE",
-        old_data: this.parseSnapshot(previousApproved?.record_snapshot ?? null),
-        new_data: this.parseSnapshot(request.record_snapshot),
+        action: isUpdate ? "UPDATE" : "CREATE",
+        old_data: this.parseSnapshot(
+          previousApproved?.record_snapshot ?? snapshot?.__old_data ?? null,
+        ),
+        new_data: this.parseSnapshot(snapshot?.__new_data ?? snapshot),
       };
     });
 
@@ -215,6 +292,51 @@ export class ApprovalService {
       if (!request) throw new NotFoundException("Approval request not found");
       if (request.status !== ApprovalStatus.PENDING) {
         throw new BadRequestException("Approval request has already been reviewed");
+      }
+
+      if (status === ApprovalStatus.APPROVED) {
+        const previousApproved = await this.approvalModel.findOne({
+          where: {
+            entity_type: request.entity_type,
+            entity_id: request.entity_id,
+            status: ApprovalStatus.APPROVED,
+          },
+          transaction,
+        });
+
+        const requestSnapshot = this.parseSnapshot(request.record_snapshot) as any;
+        const isUpdateRequest =
+          previousApproved || requestSnapshot?.__approval_action === "UPDATE";
+
+        if (isUpdateRequest) {
+          const entityModels: Record<string, any> = {
+            FAMILY_HISTORY: FamilyHistory,
+            CERTIFICATE_HISTORY: CertificateHistory,
+            EDUCATION_HISTORY: EducationHistory,
+            PROFESSION_HISTORY: ProfessionHistory,
+            ACHIEVEMENT_HISTORY: AchievementHistory,
+            ORGANIZATION_HISTORY: OrganizationHistory,
+            POSITION_ASSIGNMENT: PositionAssignment,
+            WORK_ASSIGNMENT: WorkAssignment,
+          };
+          const entityModel = entityModels[request.entity_type];
+          if (!entityModel) {
+            throw new BadRequestException(`Unsupported update approval type: ${request.entity_type}`);
+          }
+
+          const entity = await entityModel.findByPk(request.entity_id, { transaction });
+          if (!entity) throw new NotFoundException("Submitted record not found");
+
+          const changes = requestSnapshot?.__approval_action === "UPDATE"
+            ? requestSnapshot.__new_data
+            : requestSnapshot;
+          if (!changes || typeof changes !== "object" || Array.isArray(changes)) {
+            throw new BadRequestException("Invalid update approval data");
+          }
+          const { id, user_id, created_at, updated_at, deleted_at, ...updateData } = changes as Record<string, unknown>;
+          await entity.update(updateData, { transaction });
+          await request.update({ record_snapshot: entity.get({ plain: true }) }, { transaction });
+        }
       }
 
       await request.update(
